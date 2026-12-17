@@ -238,32 +238,61 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
   function learning(tl, d, W, H, small) {
     let seed = 77; const rnd = () => ((seed = Math.imul(seed ^ seed >>> 15, 2246822519) + 1 | 0) >>> 0) / 4294967296;
     const phone = H < 400, K = phone ? [46, 126, 206] : small ? [86, 206, 326] : [92, 206, 320], tiny = W < 345, kx = tiny ? 38 : small ? 64 : W * 520 / 1294, u = kx / 520, ex = small ? W - 36 : W - 214, ey = phone ? 270 : small ? 440 : 206, n = 45, deep = phone ? 280 : small ? 400 : 392;
-    let threads = '', dots = ''; const curves = [];
+    let threads = '', dots = ''; const wires = [], rides = [];
     for (let i = 0; i < n; i++) {
       const y = 8 + i * deep / (n - 1), b = Math.min(2, Math.floor(i / 15)), j = i % 7 == 3 ? (b + 1) % 3 : i % 11 == 5 ? (b + 2) % 3 : b, o = r1(.35 + rnd() * .5), c1 = (200 + rnd() * 80) * u, c2 = 340 * u;
-      threads += `<path d="M0 ${r1(y)}C${r1(c1)} ${r1(y)} ${r1(c2)} ${K[j]} ${r1(kx)} ${K[j]}" stroke="#5b5b61" stroke-opacity="${o}"/>`;
-      for (let q = 0; q < 2; q++) { const t = .05 + rnd() * .5; if (rnd() < .62) { dots += `<circle r="${r1((1.8 + rnd() * 1.2) * (small ? .7 : 1))}" fill="#8d8d91"/>`; curves.push([y, K[j], c1, c2, t]); } }
+      threads += '<path pathLength="1" stroke-dasharray="1 1.1"/>'; wires.push({ y, j, o, c1, c2, near: j == b });
+      for (let q = 0; q < 2; q++) { const t = .05 + rnd() * .5; if (rnd() < .62) { dots += `<circle r="${r1((1.8 + rnd() * 1.2) * (small ? .7 : 1))}" fill="#8d8d91"/>`; rides.push([i, t]); } }
     }
-    const web = d.svg(threads), flow = d.svg(dots), specks = [...flow.querySelectorAll('circle')];
-    tl.reveal(web, 0, 1.1, E.inOut); tl.fade(flow, .1, .4);
-    tl.add(.1, 2.6, p => specks.forEach((s, i) => {
-      const [y, k, c1, c2, end] = curves[i], t = end * p, v = 1 - t;
-      s.setAttribute('cx', r1(3 * v * v * t * c1 + 3 * v * t * t * c2 + t ** 3 * kx)); s.setAttribute('cy', r1((v ** 3 + 3 * v * v * t) * y + (3 * v * t * t + t ** 3) * k));
-    }));
+    /* The web: two wires shoot to each point and light its dot, then small bundles follow in uneven waves and the wires that cross over come last.
+       A wire flies in bright and slack, snaps tight when it lands, and cools down to grey. */
+    const lit = [0, .17, .36], land = [];
+    for (const j of [0, 1, 2]) {
+      const go = (w, at, hot = 0) => Object.assign(w, { at, hot, len: (hot ? .4 : .44 + rnd() * .16) + Math.abs(w.y - K[j]) / deep * .4, slack: (12 + rnd() * 20) * (w.y < deep / 2 ? 1 : -1) * Math.max(u, .3) });
+      const near = wires.filter(w => w.near && w.j == j), [a] = near.splice(9, 1), [b] = near.splice(3, 1), runs = [];
+      go(a, lit[j], 1); go(b, lit[j] + .07, 1); land.push(lit[j] + a.len * .88);
+      while (near.length) runs.push(near.splice(0, 2 + Math.floor(rnd() * 3)));
+      for (let k = 0; runs.length; k++) { const at = lit[j] + .26 + k * .17 + rnd() * .06; runs.splice(Math.floor(rnd() * runs.length), 1)[0].forEach((w, q) => go(w, at + q * .04)); }
+      wires.filter(w => !w.near && w.j == j).forEach((w, q) => go(w, lit[j] + .62 + q * .13));
+    }
+    const web = [...d.svg(threads).querySelectorAll('path')], specks = [...d.svg(dots).querySelectorAll('circle')], last = Math.max(...wires.map(w => w.at + w.len)) + .9;
+    const HOT = [[214, 211, 204], [255, 99, 54]], COLD = [91, 91, 97];
+    tl.add(0, last, p => {
+      const t = p * last;
+      wires.forEach((w, i) => {
+        const go = unit((t - w.at) / w.len), since = unit((t - w.at - w.len) / .9), done = since === 1 ? 2 : go ? 1 : 0;
+        if (done === w.done && done !== 1) return;
+        w.done = done; w.head = go * go * (3 - 2 * go);
+        const pull = w.slack * (1 - since) ** 3 * Math.cos(since * 13), heat = (1 - since) ** 2, hot = HOT[w.hot];
+        w.y1 = w.y + pull; w.y2 = K[w.j] - pull * .7;
+        web[i].style.visibility = go ? '' : 'hidden';
+        web[i].setAttribute('d', `M0 ${r1(w.y)}C${r1(w.c1)} ${r1(w.y1)} ${r1(w.c2)} ${r1(w.y2)} ${r1(kx)} ${K[w.j]}`);
+        web[i].setAttribute('stroke-dashoffset', 1 - w.head);
+        web[i].setAttribute('stroke', `rgb(${COLD.map((c, k) => Math.round(mix(c, hot[k], heat)))})`);
+        web[i].setAttribute('stroke-opacity', mix(w.o, .95, heat));
+      });
+      specks.forEach((s, i) => {
+        const w = wires[rides[i][0]], x = Math.min(w.head * .62, rides[i][1] * E.out(unit((t - w.at) / 1.5))), v = 1 - x;
+        s.setAttribute('cx', r1(3 * v * v * x * w.c1 + 3 * v * x * x * w.c2 + x ** 3 * kx)); s.setAttribute('cy', r1(v ** 3 * w.y + 3 * v * v * x * w.y1 + 3 * v * x * x * w.y2 + x ** 3 * K[w.j]));
+        s.style.opacity = unit(w.head * 4);
+      });
+    }, E.line);
     const turn = Math.max(mix(kx, ex, .535), kx + 284), bend = k => `H${r1(turn)}C${r1(mix(turn, ex, .54))} ${k} ${r1(mix(turn, ex, .46))} ${ey} ${ex} ${ey}`;
     const end = small ? `H${ex - 16}a16 16 0 0 1 16 16V${ey}` : null;
     const lines = d.svg(K.map(k => `<path d="M${r1(kx)} ${k}${end || bend(k)}" stroke="${ORANGE}" stroke-width="2.2"/>`).join('')).querySelectorAll('path');
+    const rings = d.svg(K.map(k => `<circle cx="${r1(kx)}" cy="${k}" stroke="${ORANGE}"/>`).join('')).querySelectorAll('circle'), sum = land[0] + 1; // the first line reaches the forty
     [['Studio shots get returned more', '250 orders matched to ads'], ['Evening offers fill quiet nights', '11 weeks of bookings'], ['People who search are ready to book', '37 booked visits']].forEach(([a, b], i) => {
-      const at = .85 + i * .14;
-      tl.pop(d.dot(kx, K[i]), at, 0, .35); tl.draw(lines[i], at + .05, 1.1);
-      tl.rise(d.text(a, kx + 2, K[i] - 38, tiny ? { s: 14 } : W < 385 ? { s: 14.5 } : {}), at + .15, 0, -8); tl.rise(d.sub(b, kx + 2, K[i] + 11), at + .25, 0, -8);
+      const at = land[i];
+      tl.pop(d.dot(kx, K[i]), at, 0, .28); tl.draw(lines[i], at + .06, 1.1);
+      tl.add(at + .07, .6, p => { const r = rings[i]; r.setAttribute('r', mix(6, small ? 15 : 24, p)); r.style.opacity = p ? .8 * (1 - p) : 0; });
+      tl.rise(d.text(a, kx + 2, K[i] - 38, tiny ? { s: 14 } : W < 385 ? { s: 14.5 } : {}), at + .12, 0, -8); tl.rise(d.sub(b, kx + 2, K[i] + 11), at + .22, 0, -8);
     });
-    tl.pop(d.dot(ex, ey), 2.05, 0, .4);
+    tl.pop(d.dot(ex, ey), sum, 0, .28);
     const forty = small ? d.big('40', ex - 22, phone ? 234 : 388, phone ? 56 : 72, { ls: -4, a: 'r' }) : d.big('40', ex + 32, 154, 96, { ls: -4 });
     const label = small ? d.sub('lessons remembered', ex - 22, phone ? 294 : 466, { a: 'r' }) : d.sub('lessons remembered', ex + 36, 258);
-    tl.fade(forty, 2.05, .3); tl.count(forty, 2.05, .95, 0, 40, v => v, E.out); tl.rise(label, 2.3, 8);
+    tl.fade(forty, sum, .3); tl.count(forty, sum, 1.1, 0, 40, v => v, E.out); tl.rise(label, sum + .25, 8);
     const y = small ? low(H) : H - 48, pad = small ? 20 : 47;
-    if (W > 344) { tl.fade(d.axis('Your ads and results', pad, y), .2); if (!small) tl.fade(d.axis('What they mean', kx, y), 1); tl.fade(d.axis('What the next ad starts with', W - pad, y, 'r'), 2.3); }
+    if (W > 344) { tl.fade(d.axis('Your ads and results', pad, y), .2); if (!small) tl.fade(d.axis('What they mean', kx, y), land[0]); tl.fade(d.axis('What the next ad starts with', W - pad, y, 'r'), sum + .25); }
   }
 
   /* ---------- 6 Your limits: spend climbs, meets the cap, and asks ---------- */
