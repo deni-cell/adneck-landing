@@ -69,7 +69,7 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
     });
   }
 
-  if (still.matches) return;
+  if (still.matches) { const yes = document.querySelector('.btns button'); yes.addEventListener('click', () => { yes.textContent = 'Approved'; yes.disabled = true; }); return; }
 
   /* ---------- shared helpers ---------- */
   const $ = (s, at = document) => at.querySelector(s), $$ = (s, at = document) => [...at.querySelectorAll(s)];
@@ -199,36 +199,46 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
     player('switches', list.closest('.pic'), t => { const own = t % LOOP; rows.forEach((row, i) => { const on = own >= ON[i] && own < OFF[i]; row.classList.toggle('off', !on); row.lastElementChild.classList.toggle('on', on); }); });
   }
 
-  /* ---------- messages: never more than two. The stack starts to move and the top one fades; once it is gone, the new one comes in. ---------- */
+  /* ---------- messages: never more than two. The stack glides up as one piece: the top one fades out, then the new one fades in at the bottom.
+     The browser itself runs these (not the clock above), so nothing else on the page can make them stutter. ---------- */
   {
-    const pic = $('.talk'), INTRO = 3.2, HALF = 5, MOVE = .85, GONE = .42, REPLY = 1.75;
+    const pic = $('.talk'), INTRO = 3.2, LOOP = 10, STEPS = [0, 1.75, 5, 6.75], MOVE = 1, GAP = 16, GLIDE = 'cubic-bezier(.5,0,.15,1)', FADE = 'cubic-bezier(.4,0,.6,1)';
     pic.append(...[['q', 'And which one should I pause?'], ['a', 'Studio shot. 1 in 3 orders come back.']].map(([c, s]) => { const p = make('p', c); p.textContent = s; p.setAttribute('aria-hidden', true); return p; }));
-    const all = $$('p', pic); pic.classList.add('live'); let H, h, GAP;
-    const fit = () => { H = pic.clientHeight; GAP = 16; h = all.map(p => p.offsetHeight); };
-    // step n: message n - 2 leaves, n - 1 moves up, n comes in. Messages 0 and 1 open the show.
-    const step = n => INTRO + ((n - 2) >> 1) * HALF + (n % 2 ? REPLY : 0), enter = n => n == 0 ? .15 : n == 1 ? 1 : step(n) + GONE;
-    const top = n => (H - h[n % 4] - h[(n + 1) % 4] - GAP) / 2, second = n => top(n - 1) + h[(n - 1) % 4] + GAP; // the two places, for a centred pair
-    const p = player('talk', pic, t => {
-      const from = Math.max(0, Math.floor((t - INTRO) / (HALF * 2))) * 4, show = [];
-      for (let n = Math.max(0, from - 2); n < from + 7; n++) {
-        if (t < enter(n)) continue;
-        const gone = ramp(t, step(n + 2), GONE, smooth); if (gone === 1) continue;
-        const came = ramp(t, enter(n), .6), up = n + 1 >= 2 ? ramp(t, step(n + 1), MOVE, inOut) : 0, off = ramp(t, step(n + 2), MOVE, inOut);
-        const late = n < 2 ? 0 : (second(n - 1) - top(n - 1)) * (1 - ramp(t, step(n), MOVE, inOut)); // the new one travels with the stack
-        const y = n == 0 ? top(0) : mix(second(n), top(n), up) + late;
-        show[n % 4] = { opacity: r2(came * (1 - gone)), transform: `translateY(${r2(y + 16 * (1 - came) - (h[n % 4] + GAP) * off)}px) scale(${r2(mix(.96, 1, came))})` };
-      }
-      all.forEach((m, i) => style(m, show[i] ?? { opacity: 0 }));
-    });
-    const refit = () => { fit(); p.frame(p.t); };
-    new ResizeObserver(refit).observe(pic); document.fonts.ready.then(refit);
+    const all = $$('p', pic); pic.classList.add('live'); let runs = [], size = '', on = false;
+    const at = y => `translate3d(0,${y}px,0)`, now = () => runs[0]?.currentTime ?? 0;
+    function fit() {
+      const H = pic.clientHeight, h = all.map(p => p.offsetHeight), time = now(); size = pic.clientWidth + 'x' + H; runs.forEach(r => r.cancel());
+      // the two places of a pair, centred and on whole pixels, so the text stays sharp
+      const top = (a, b) => Math.round((H - h[a] - h[b] - GAP) / 2), low = (a, b) => top(a, b) + h[a] + GAP;
+      const way = all.map(() => []), seen = all.map(() => []), k = (s, v, easing) => ({ offset: s / LOOP, ...v, easing });
+      STEPS.forEach((s, i) => { // i leaves, i + 1 moves up, i + 2 comes in, all by the same distance
+        const [a, b, c] = [i, i + 1, i + 2].map(n => n % 4), d = low(a, b) - top(b, c);
+        [[a, top(a, b)], [b, low(a, b)], [c, low(b, c) + d]].forEach(([n, y]) => way[n].push(k(s, { transform: at(y) }, GLIDE), k(s + MOVE, { transform: at(y - d) }, 'linear')));
+        seen[a].push(k(s, { opacity: 1 }, FADE), k(s + .45, { opacity: 0 }, 'linear')); seen[c].push(k(s + .4, { opacity: 0 }, FADE), k(s + MOVE, { opacity: 1 }, 'linear'));
+      });
+      const whole = list => { const l = list.sort((x, y) => x.offset - y.offset); return [...(l[0].offset ? [{ ...l[0], offset: 0, easing: 'linear' }] : []), ...l, { ...l[l.length - 1], offset: 1 }]; };
+      runs = all.flatMap((p, n) => {
+        const first = n > 1 ? [{ opacity: 0 }, { opacity: 0 }] : (s => { const y = n ? low(0, 1) : top(0, 1), o = v => v / INTRO; return [{ offset: 0, opacity: 0, transform: at(y + 14) }, { offset: o(s), opacity: 0, transform: at(y + 14), easing: 'cubic-bezier(.2,.6,.2,1)' }, { offset: o(s + .6), opacity: 1, transform: at(y) }, { offset: 1, opacity: 1, transform: at(y) }]; })(n ? 1 : .15);
+        const loop = { delay: INTRO * 1000, duration: LOOP * 1000, iterations: Infinity };
+        return [p.animate(first, { duration: INTRO * 1000 }), p.animate(whole(way[n]), loop), p.animate(whole(seen[n]), loop)];
+      });
+      runs.forEach(r => { r.pause(); r.currentTime = time; if (on) r.play(); });
+    }
+    const p = players.talk = {
+      play() { if (on) return; on = true; runs.forEach(r => r.play()); }, pause() { on = false; runs.forEach(r => r.pause()); },
+      seek(t) { p.held = true; p.pause(); runs.forEach(r => { r.currentTime = t * 1000; }); }, get t() { return now() / 1000; }, get playing() { return on; },
+    };
+    fit();
+    new IntersectionObserver(a => { if (p.held) return; const r = a[a.length - 1].intersectionRatio; if (r >= .45) p.play(); else if (r < .15) p.pause(); }, { threshold: [0, .1, .15, .2, .4, .45, .5] }).observe(pic);
+    const refit = () => { if (pic.clientWidth + 'x' + pic.clientHeight !== size) fit(); };
+    new ResizeObserver(refit).observe(pic); document.fonts.ready.then(fit);
   }
 
   /* ---------- goal: one place to look at a time. The chat is alone in the middle until the answer is there, then it moves aside and
      hands over to the budget, which hands back for the approval. The side that waits is dimmed. Plays once and stays. ---------- */
   {
     const stage = $('.stage'), chat = $('.chat', stage), card = $('.card', stage), wire = $('.wire', stage), signal = $('i', wire);
-    const ask = $(':scope > .q', chat), work = $('.work', chat), reply = $('.reply', chat), btns = $('.btns', chat), box = $('.box', chat), [yes, no] = btns.children;
+    const ask = $(':scope > .q', chat), work = $('.work', chat), reply = $('.reply', chat), btns = $('.btns', chat), box = $('.box', chat), yes = $('button', btns);
     const SAID = ask.textContent, HINT = box.textContent, N = 130, A = 60, M = 45;
     box.replaceChildren(make('span')); const typed = box.firstChild;
 
@@ -238,8 +248,9 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
       hand: 11.7,                   // the chat moves aside
       dot: 12.35, line: 12.45, card: 12.7, land: 13.08, // its dot opens, the line grows out of it, the budget comes to meet it, the second dot opens where they touch
       lines: 13.35, move: 15.1,
-      back: 16.65, press: 18.15,    // back to the chat: approve
-      signal: 18.4, set: 19, rest: 19.9, end: 20.5 };
+      back: 16.65, press: 17.7,     // back to the chat, and here it waits: nothing moves until someone clicks Approve
+      signal: 17.95, set: 18.55, rest: 19.45, end: 20.05 };
+    let approved = false;
 
     // spinners next to the three checks
     const items = $$('li', work).map(li => {
@@ -311,8 +322,7 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
       style(wait, { opacity: r2(1 - ramp(t, T.say - .15, .15)), visibility: t < T.say ? 'visible' : 'hidden' });
       [...wait.children].forEach((d, i) => style(d, { opacity: r2(.62 + .38 * Math.cos((t - T.think) * 6.3 - i * .95)) }));
       words.forEach((list, k) => list.forEach((w, i) => style(w, { opacity: r2(ramp(t, [T.say, T.say2, T.say2 + words[1].length * .04][k] + i * .04, .3)) })));
-      const down = t >= T.press && t < T.press + .16;
-      rise(btns, ramp(t, T.back + .2, .5)); style(yes, { scale: down ? '.94' : '1', transition: 'scale .16s' }); text(yes, t >= T.press + .16 ? 'Approved' : 'Approve'); style(no, { opacity: r2(1 - ramp(t, T.press + .16, .3)) });
+      rise(btns, ramp(t, T.back + .2, .5)); text(yes, t > T.press ? 'Approved' : 'Approve'); yes.disabled = t < T.back + .5 || t > T.press; btns.classList.toggle('waits', t >= T.press - .1 && t <= T.press);
 
       // the dial
       const moved = ramp(t, T.move, .5, inOut);
@@ -336,14 +346,16 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
       start: .2, stop: .05, end: T.end, // the headline is on screen
       // so nothing is missed: a few letters in, typing waits until the chat is on screen, and on a phone the budget (below the chat) waits too
       wait: (t, step) => {
+        if (t < T.press && t + step >= T.press && !approved) { if (t !== T.press - .001) { p.t = T.press - .001; frame(p.t); } return true; }
         // scrolled past the chat on a phone: the rest of it runs in half a second, so the budget is never an empty space
         if (innerWidth <= 1140 && t < T.card && chat.getBoundingClientRect().top < -.2 * tall.chat[5]) { p.t = Math.min(T.card, t + step * T.card / .5); return false; }
         const at = [[T.type + .3, chat, .75], [T.hand, card, .45]].find(([at]) => t < at && t + step >= at); if (!at) return false;
         const b = at[1].getBoundingClientRect(); return b.top + b.height * at[2] > innerHeight;
       },
-      again: () => fit(),
+      again: () => { approved = false; fit(); },
       finish() { stage.classList.remove('live'); stage.style.minHeight = ''; [chat, card].forEach(e => { e.style.height = ''; }); rows.forEach(r => { r.fresh.style.width = ''; }); },
     });
+    yes.addEventListener('click', () => { approved = true; p.t = Math.max(p.t, T.press - .001); });
     const refit = () => { if (p.done) return; fit(); frame(p.t); };
     new ResizeObserver(() => { if (stage.clientWidth !== size) refit(); }).observe(stage); document.fonts.ready.then(refit);
   }

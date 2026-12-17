@@ -19,6 +19,9 @@ ul, ol { list-style: none; }
 img, svg { display: block; }
 h1, h2, h3, h4, b { font-weight: 400; }
 ::selection { background: #ff6336; color: #131314; }
+/* pictures are not text: no text cursor, nothing to highlight or drag */
+.map, .strip, .pic, .cap img, .askq, .shows, .tabs, .stage, .apps ul, .blocks, .btn, .bill { cursor: default; -webkit-user-select: none; user-select: none; }
+img { -webkit-user-drag: none; }
 :focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; border-radius: 6px; }
 .mark { width: 30px; height: 19.8px; }
 
@@ -120,7 +123,8 @@ h1 { font: 400 68px/70px var(--serif); letter-spacing: -.025em; margin-block: -9
 .deck .ic { position: relative; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px #dcdcdc, 0 3px 3.6px #00000029; }
 .deck .ic + .ic { margin-left: -9.5px; }
 .deck .ic:nth-child(1) { rotate: -4deg; translate: 0 1px; } .deck .ic:nth-child(3) { rotate: 4deg; translate: 0 1px; }
-.shows { display: grid; margin-top: 37px; overflow: clip; }
+.shows { display: grid; margin-top: 37px; overflow: clip; isolation: isolate; }
+.thread { position: relative; pointer-events: none; }
 .shows > * { grid-area: 1 / 1; min-width: 0; }
 .week { position: relative; height: 460px; }
 .trend { position: absolute; left: 0; top: 0; width: 100%; height: 440px; }
@@ -166,7 +170,7 @@ h1 { font: 400 68px/70px var(--serif); letter-spacing: -.025em; margin-block: -9
 .show .winner::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 2px; background: linear-gradient(90deg, #ff633673, #ff6336 70%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 .winner > * { position: absolute; } .winner .tl { left: 19px; top: 19px; } .winner b { left: 83px; top: 23px; } .winner em { right: 61px; top: 23px; font-style: normal; }
 .winner.tight { font-size: 25px; line-height: 30px; } .winner.tight .tl { top: 29px; left: 16px; } .winner.tight b { left: 76px; top: 22px; } .winner.tight em { left: 76px; right: auto; top: 54px; font: 400 15px/24px var(--sans); letter-spacing: -.014em; color: var(--sub); }
-.show .mini { width: 74px; height: 30px; display: grid; place-items: center; border-radius: 7px; background: #303033; font: 500 13px/18px var(--sans); color: #fff; } .show .mini.orange { background: linear-gradient(#fb6a39, #f2531f); }
+.show .mini { border: 0; cursor: pointer; width: 74px; height: 30px; display: grid; place-items: center; border-radius: 7px; background: #303033; font: 500 13px/18px var(--sans); color: #fff; } .show .mini.orange { background: linear-gradient(#fb6a39, #f2531f); }
 
 /* 06 Give it a goal */
 /* dot grid from side line to side line. #1f1f20 is the Figma dot (#d2cfc9, overlay) on the page colour */
@@ -190,6 +194,11 @@ h1 { font: 400 68px/70px var(--serif); letter-spacing: -.025em; margin-block: -9
 .reply .av { margin-top: 2px; }
 .reply p + p { margin-top: 12px; } .reply p + p + p { margin-top: 0; }
 .btns { display: flex; gap: 8px; margin-top: 18px; }
+.btns .btn:disabled { cursor: default; }
+/* it waits for a click: a thin ring leaves the button now and then */
+.btns .btn::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1px solid var(--orange); opacity: 0; pointer-events: none; }
+.btns.waits .btn::after { animation: ask 2.4s .5s cubic-bezier(.2, .6, .3, 1) infinite; }
+@keyframes ask { 0% { opacity: .9; inset: 0; border-radius: 7px; } 55%, 100% { opacity: 0; inset: -9px; border-radius: 15px; } }
 .btns .btn { height: 30px; padding: 0 12px; border-radius: 7px; font-size: 13px; line-height: 20px; }
 .box { position: absolute; left: 16px; right: 16px; bottom: 16px; height: 52px; padding: 0 18px; display: flex; align-items: center; border-radius: 13px; background: #18181a; box-shadow: inset 0 0 0 1px var(--line), var(--well); font-size: 15px; letter-spacing: -.014em; color: #98989c; }
 .wire { position: relative; z-index: 1; height: 2px; background: #f0622f; }

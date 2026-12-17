@@ -1,15 +1,19 @@
 /* "Ask once and the ad work gets done."
-   One clock runs everything: the message types, the icons pop out, the picture plays once, then the next tab starts.
+   One clock runs everything. The first question is typed and the icons pop out once. After that a change of tab is one step,
+   on its own or on a click: the next question is simply there, and the picture starts at once.
+   One orange line runs through all six: it bends from left to right out of the old picture into the new one, while the old
+   picture clears from left to right. So the stage is never empty, and the lit tab always matches the picture.
    All times are in seconds. Change the numbers here to change the pace of all six tabs at once. */
 const TIME = {
   tab: 7.5,       // length of every tab, and of the orange line above it
-  type: .35,      // message starts typing
-  typeFor: .95,   // how long the typing takes, whatever the message length
+  type: .35,      // the first message starts typing
+  typeFor: .95,   // how long the typing takes
   icons: 1.95,    // the finished message rests for a moment, then the icons pop out from behind it
   iconsFor: .75,
-  picture: 1.95,  // the picture starts together with the icons
-  back: .7,       // end of a tab: icons in, text out and message back to the middle, all in one movement
-  fade: .45,      // the picture fades out meanwhile
+  picture: 1.95,  // the first picture starts together with the icons
+  bend: .65,      // the orange line of the old picture bends into the line of the new one, this long at every point
+  clear: .6,      // the old picture is gone this fast, from left to right
+  swap: .3,       // the old question makes room for the new one
 };
 const START_AT = .7;   // starts once this much of the section is on screen
 const STOP_AT = .25;   // pauses when less than this is left
@@ -77,9 +81,25 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
     return api;
   };
 
+  /* ---------- the orange line each picture hands over ----------
+     at: the line at a time in the picture, as [height, strength] for 161 places from left to right. reach: when it has to be in place there.
+     over: from here on the picture draws the line itself. els: the line inside the picture. */
+  const N = 160, Q = Array.from({ length: N + 1 }, (_, i) => i / N);
+  const along = (path, kx = 1, ky = 1) => { const L = path.getTotalLength(), raw = []; for (let i = 0; i <= 480; i++) { const p = path.getPointAtLength(L * i / 480), x = p.x * kx; if (!i || x > raw[raw.length - 1][0] + .01) raw.push([x, p.y * ky]); } return raw; };
+  const spread = (raw, strong = () => 1) => { // no line left or right of its ends
+    const W = week.clientWidth, s = W / N, [x0] = raw[0], [x1] = raw[raw.length - 1]; let i = 1;
+    return Q.map(q => {
+      const x = q * W; while (i < raw.length - 1 && raw[i][0] < x) i++; const [ax, ay] = raw[i - 1], [bx, by] = raw[i];
+      return [mix(ay, by, bx > ax ? unit((x - ax) / (bx - ax)) : 0), strong(q) * (x0 < 1 ? 1 : unit((x - x0) / s + .5)) * (x1 > W - 2 ? 1 : unit((x1 - x) / s + .5))];
+    });
+  };
+  const ink = (tl, at, reach, o) => { tl.ink = { at: Array.isArray(at) ? () => at : at, reach, width: 2.2, els: [], ...o }; };
+  const pace = (sweep, x) => sweep * (.1 + .78 * x); // keeps just ahead of a sweep, without its steep ends
+
   /* ---------- 1 Signals: the week draws itself, each signal appears as the line reaches it ---------- */
   function signals(tl) {
-    const sweep = 1.9;
+    const sweep = 1.9, trend = week.querySelector('.trend'), path = trend.querySelector('[stroke]'), b = trend.getBoundingClientRect();
+    ink(tl, spread(along(path, b.width / 1294, b.height / 440)), q => pace(sweep, q), { over: sweep + .2, els: [path] });
     tl.reveal(week.querySelector('.trend'), 0, sweep);
     week.querySelectorAll('.days li').forEach((d, i) => tl.fade(d, sweep * sweepTime((i + .2) / 7), .5));
     week.querySelectorAll('.sig').forEach(s => {
@@ -104,6 +124,7 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
       tl.add(sweep * sweepTime(Math.min(1, (x + w) / W)), .5, p => b.style.setProperty('--live', 1 - p));
     }));
     const winner = d.put(el('winner' + (small ? ' tight' : '') + (phone ? ' flat' : ''), `left:${pad}px;top:${top}px;height:${tall}px`, `<span class="tl"><img src="assets/logos/meta.svg" alt=""></span><b>Free first visit, ends Sunday</b><em></em>`)), days = winner.lastChild;
+    ink(tl, spread([[pad + 10, top + 1], [W, top + 1]], q => mix(.45, 1, unit(q / .7))), q => sweep * (.06 + .82 * q), { over: sweep + .1, width: 2 });
     if (small) winner.style.fontSize = Math.min(26, (W - 116) / 12) + 'px';
     tl.add(0, sweep, p => {
       const n = Math.max(0, p * W - pad + 14 * unit((p - .96) / .04)); winner.style.width = n + 'px'; winner.style.visibility = n > 4 ? '' : 'hidden';
@@ -164,7 +185,7 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
     d.logo('youtube', 42, 13); d.text('YouTube', 63, 12, { s: 13, lh: 18, ls: -3 });
     d.text('Skip', px + pw - 59, b - 43, { s: 12, lh: 14, ls: -.5, c: '#fff' }); d.text('Sponsored', px + 14, py + 12, { s: 11, lh: 14, ls: -.5, c: '#d8d7d3' }); d.text('Subscribe', px + 187, b + 43, { s: 10.5, lh: 14, ls: -.5, c: '#1b1b19', a: 'c' });
     const seen = over.querySelector('.seen'), knob = over.querySelector('.knob');
-    return { tint, clock: clock(d, px + pw - 120, py + 112, 80), head: d.big('Open<br>till 8', px + 34, py + 58, 46, { lh: 50 }), play: p => { seen.setAttribute('d', `M${px + 12} ${line}h${r1(p * 150) || .1}`); knob.setAttribute('cx', px + 12 + p * 150); } };
+    return { tint, clock: clock(d, px + pw - 120, py + 112, 80), head: d.big('Open<br>till 8', px + 34, py + 58, 46, { lh: 50 }), play: p => { seen.setAttribute('d', `M${px + 12} ${line}h${r1(p * 226) || .1}`); knob.setAttribute('cx', px + 12 + p * 226); } };
   }
   function tiktok(d, w, h) {
     const nb = h - 38, m = w / 2, shape = `<path d="M1 ${nb}V26A25 25 0 0 1 26 1H${w - 26}A25 25 0 0 1 ${w - 1} 26V${nb}Z" fill="FILL"/>`;
@@ -196,7 +217,12 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
       tl.rise(inner, s, 26, 0, .7);
       tl.fade(a.clock, .55 + s, .4); tl.add(.65 + s, 1.25, p => a.clock.turn(p * 240), E.inOut);
       tl.fade(a.tint, 1 + s, .7); tl.rise(a.head, 1.55 + s, 12, 0, .6);
-      if (a.play) tl.add(1.7, TIME.tab - TIME.picture - 1.7, a.play, E.line);
+      if (a.play) tl.add(1.7, TIME.tab - 1.7, a.play, E.line);
+      // the line comes in as the playing bar of the video, runs back to its start and then plays. Without a video it is the lower edge of the ad and fades.
+      const bar = !!a.play; if (!bar && (i || put.length === 3)) return;
+      const x0 = x + (bar ? 28 : 1) * k, y0 = y + (bar ? 287 : 308) * k, full = (bar ? 404 : w - 2) * k;
+      const long = t => bar ? t < 1.7 ? full * (1 - E.inOut(unit((t - 1.1) / .6))) : 226 * k * unit((t - 1.7) / (TIME.tab - 1.7)) : full;
+      ink(tl, t => spread([[x0, y0], [x0 + Math.max(.1, long(t)), y0]], () => bar ? 1 : 1 - unit((t - 1.1) / .5)), q => .4 + .5 * q, { over: 1.7, width: 3 * k, front: true, els: bar ? [box.querySelector('.seen')] : [] });
     });
   }
 
@@ -216,10 +242,12 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
     const more = d.big('$45 more', R, G + 82.5 * k - mid, num, { a: 'r', c: '#fff' });
     const left = [['google', 'Google Search', '$60 a day', G + 30 * k], ['tiktok', 'TikTok', '$40 a day', T + 20 * k], ['instagram', 'Instagram', '$70 a day', I + 35 * k]].map(([l, a, b, y]) => [d.tile(l, pad, y - 23), d.pair(a, b, pad + 60, y - 22)]);
     goo.style.transformOrigin = '100% 50%';
+    const bow = Q.map(q => { const x = q * W; if (x <= x1) return 0; if (x >= x2) return 1; let a = 0, b = 1; for (let i = 0; i < 18; i++) { const s = (a + b) / 2, v = 1 - s; (v ** 3 * x1 + 3 * v * v * s * m + 3 * v * s * s * m + s ** 3 * x2 < x) ? a = s : b = s; } return a * a * (3 - 2 * a); });
+    ink(tl, t => { const o = mix(I, I - up, E.inOut(unit((t - 1.35) / 1.2))) + 1; return Q.map((q, i) => [mix(I + 1, o, bow[i]), unit((q - g0) / (g1 - g0))]); }, q => .25 + .5 * q, { over: 1.3, width: 2, front: true, els: [rimA] });
     tl.reveal(grey, 0, .9, E.inOut);
     left.forEach(([t, p], i) => { tl.pop(t, .1 + i * .1); tl.rise(p, .2 + i * .1, 0, -8); });
     [goo, tik, ins].forEach((n, i) => tl.fade(n, .65 + i * .08, .35));
-    tl.fade(move, 1.15, .4);
+    tl.fade(move, .85, .4);
     tl.add(1.35, 1.2, p => {
       const t = mix(T, T + 45 * k, p), o = mix(I, I - up, p);
       q('.t').setAttribute('d', band(T, t, 40 * k)); q('.te').setAttribute('d', 'M0 ' + curve(T + .5, t + .5));
@@ -280,6 +308,7 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
     const turn = Math.max(mix(kx, ex, .535), kx + 284), bend = k => `H${r1(turn)}C${r1(mix(turn, ex, .54))} ${k} ${r1(mix(turn, ex, .46))} ${ey} ${ex} ${ey}`;
     const end = small ? `H${ex - 16}a16 16 0 0 1 16 16V${ey}` : null;
     const lines = d.svg(K.map(k => `<path d="M${r1(kx)} ${k}${end || bend(k)}" stroke="${ORANGE}" stroke-width="2.2"/>`).join('')).querySelectorAll('path');
+    ink(tl, spread(along(lines[1])), q => .3 + .5 * q, { over: land[1] + 1.2, els: [lines[1]] });
     const rings = d.svg(K.map(k => `<circle cx="${r1(kx)}" cy="${k}" stroke="${ORANGE}"/>`).join('')).querySelectorAll('circle'), sum = land[0] + 1; // the first line reaches the forty
     [['Studio shots get returned more', '250 orders matched to ads'], ['Evening offers fill quiet nights', '11 weeks of bookings'], ['People who search are ready to book', '37 booked visits']].forEach(([a, b], i) => {
       const at = land[i];
@@ -311,15 +340,23 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
     const amount = d.big('$120', pad, phone ? 42 : small ? 82 : 66, small ? 48 : 64), daily = small ? d.sub('your daily cap', pad, phone ? 22 : 60) : d.sub('your daily cap', pad + 135, 112);
     const stem = d.stem(hx, cap + 8, tip), dot = d.dot(hx, cap), tile = d.tile('google', hx - 23, tip), tx = small ? hx - 23 : hx + 37, ty = phone ? 182 : small ? 260 : 207;
     const ask = d.pair('Search could use $140 a day', 'It stops here and asks you first', tx, ty), bx = tx, by = phone ? 236 : small ? 316 : 266;
-    const yes = d.put(el('mini orange', `left:${bx}px;top:${by}px`, 'Approve')), no = d.put(el('mini', `left:${bx + 82}px;top:${by}px`, 'Not now'));
+    const yes = document.createElement('button'); yes.type = 'button'; yes.tabIndex = -1; yes.className = 'mini orange'; yes.style.cssText = `left:${bx}px;top:${by}px`; d.put(yes);
+    const [say, note] = [ask.firstChild, ask.querySelector('.s2')], dots = free.querySelector('path'), set = ok => {
+      yes.textContent = ok ? 'Approved' : 'Approve'; yes.disabled = ok; note.textContent = ok ? 'Done. $140 a day from tomorrow' : 'It stops here and asks you first'; without.textContent = ok ? '$140 from tomorrow' : '$140 without a cap';
+      dots.setAttribute('stroke', ok ? ORANGE : DOT); dots.setAttribute('stroke-width', ok ? 2.2 : 1.6); dots.setAttribute('stroke-dasharray', ok ? 'none' : '2 7');
+    };
+    set(false); tl.reset = () => set(false);
+    yes.addEventListener('click', () => { set(true); hold = false; t = Math.min(t, TIME.tab - 2.7); }); // time to see what it did
+    yes.addEventListener('pointerenter', e => { hold = e.pointerType === 'mouse'; }); yes.addEventListener('pointerleave', () => { hold = false; });
+    ink(tl, spread(along(spend.querySelector('[stroke]'))), q => from + pace(sweep, q), { over: from + sweep + .2, els: [spend.querySelector('[stroke]')] });
     const begin = d.pair(W < 345 ? '$105' : '$105 a day', phone ? 'Google' : 'Google Search', pad, small ? base + 16 : 268);
-    tl.reveal(line, 0, .7, E.inOut); tl.fade(past, .15, .6); tl.rise(amount, .15); tl.rise(daily, .28);
+    tl.reveal(line, .1, .9, E.inOut); tl.fade(past, .35, .6); tl.rise(amount, .3); tl.rise(daily, .42);
     tl.reveal(spend, from, sweep); tl.rise(begin, from + .15, 8);
     const hit = from + sweep * sweepTime(hx / W);
     tl.pop(dot, hit - .05, 0, .4);
     tl.add(hit + .05, .8, p => { free.style.clipPath = p === 1 ? 'none' : `inset(-30px ${W - hx - wide * p}px -30px 0)`; free.style.visibility = p ? '' : 'hidden'; });
     tl.rise(without, hit + .6, 0, -8);
-    tl.grow(stem, hit + .1); tl.pop(tile, hit + .25); tl.rise(ask, hit + .38, small ? 8 : 0, small ? 0 : -8); tl.pop(yes, hit + .6, .8); tl.pop(no, hit + .7, .8);
+    tl.grow(stem, hit + .1); tl.pop(tile, hit + .25); tl.rise(ask, hit + .38, small ? 8 : 0, small ? 0 : -8); tl.pop(yes, hit + .6, .8);
   }
 
   /* ---------- the message ---------- */
@@ -359,7 +396,7 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
   msg.add(TIME.icons, TIME.iconsFor + .35, p => {
     const t = p * (TIME.iconsFor + .35), { shift, x } = typing, on = p > 0, end = p === 1;
     const aside = end ? 1 : spring(t, 9.5, .9), edge = shift - shift / 2 * (1 - aside);
-    bubble.style.transform = end ? '' : `translateX(${edge - shift}px)`;
+    typing.slide = end ? 0 : edge - shift; bubble.style.transform = end ? '' : `translateX(${typing.slide}px)`;
     icons.forEach((icon, i) => {
       const own = t - (icons.length - 1 - i) * WAIT, out = end ? 1 : spring(own, 10.5, .8), turn = end ? 1 : spring(own - .05, 9, .7);
       icon.style.opacity = on ? 1 : 0; icon.style.rotate = end ? '' : 'none';
@@ -367,26 +404,13 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
       if (end) icon.style.transform = ''; else place(icon, i, at, turn, edge);
     });
   }, E.line);
-  /* The way back is one movement: the icons are pulled in behind the message while it glides to the middle, and the text
-     goes from left to right with a soft edge, the message closing around what is left. It ends as the empty message the
-     next tab types into, so the message itself never disappears. `e` is the time since it began, `from` the moment it left off. */
-  const outFor = from => from > TIME.icons ? TIME.back : from > TIME.type ? TIME.back * .7 : 0;
-  let going = null;
-  function out(from, e) {
-    if (e <= 0) { if (going) { going = null; done.style.marginLeft = done.style.maskImage = ''; msg.tracks.forEach(k => { k.last = -1; }); } return; }
-    const { shift, pad, wraps } = typing, length = outFor(from); if (!length) return;
-    going ??= { text: bubble.offsetWidth - pad, slid: new DOMMatrix(getComputedStyle(bubble).transform).e, icons: now.map(n => ({ ...n })) };
-    const p = unit(e / length), g = E.sweep(p), edge = shift + mix(going.slid, -shift / 2, g), left = going.text * (1 - g);
-    bubble.style.transform = `translateX(${edge - shift}px)`;
-    if (from > TIME.icons) icons.forEach((icon, i) => {
-      const q = E.sweep(unit(p / .62)); if (q === 1) { icon.style.opacity = 0; return; }
-      icon.style.rotate = 'none'; place(icon, i, mix(going.icons[i].at, edge + 8, q), going.icons[i].turn, edge);
-    });
-    const gone = going.text - left;
-    if (!wraps) { bubble.style.width = pad + left + 'px'; done.style.marginLeft = -gone + 'px'; }
-    const soft = Math.min(34, gone * 1.5), x = wraps ? gone * 1.2 : gone;
-    done.style.maskImage = `linear-gradient(90deg, #0000 ${r1(x)}px, #000 ${r1(x + soft)}px)`;
-    caret.hidden = p < .9;
+  /* The next question is simply there: the old text goes, the message changes its width, the icons stay where they are. */
+  let swap = null; const was = document.createElement('span'); was.setAttribute('aria-hidden', 'true'); was.style.position = 'absolute';
+  function swapping(t) {
+    if (!swap) return; const p = unit(t / TIME.swap), g = E.sweep(p), { wraps, widths, pad, slide } = typing;
+    if (p === 1) { swap = null; was.remove(); bubble.style.width = bubble.style.overflow = done.style.opacity = ''; bubble.style.transform = slide ? `translateX(${slide}px)` : ''; return; }
+    was.style.opacity = 1 - unit(p / .5); done.style.opacity = unit((p - .3) / .7); bubble.style.transform = `translateX(${mix(swap.x, slide, g)}px)`;
+    bubble.style.overflow = 'clip'; if (!wraps) bubble.style.width = mix(swap.width, widths[widths.length - 1] + pad, g) + 'px';
   }
 
   /* ---------- tabs and clock ---------- */
@@ -394,51 +418,90 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
   const ALT = ['A rival’s free first visit ad has run for 47 days while seven others stopped. Nobody nearby offers evenings.', 'The same “Open till 8” ad shown in Instagram, YouTube and TikTok.', 'From tomorrow $45 a day moves from Instagram to Google Search, which goes from $60 to $105.', 'Results from your ads become three lessons, then 40 lessons remembered.', 'Google Search spend climbs from $105 to your $120 daily cap, then stops and asks you first.'];
   const pictures = [week, ...[rivals, ads, budget, learning, limits].map((make, i) => { const e = el('show', ''); e.setAttribute('role', 'img'); e.setAttribute('aria-label', ALT[i]); e.make = make; shows.append(e); return e; })];
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  let lines = [], cur = 0, t = 0, next = null, leave = null, at = 0, seen = 1, playing = false, away = true, last = 0, raf = 0, size = '';
+  let lines = [], cur = 0, t = 0, at = 0, said = null, playing = false, away = true, last = 0, raf = 0, size = '', hold = false;
+  // the picture's own clock. `said` is empty while the first question is typed
+  const ownTime = () => said == null ? t - TIME.picture : t;
+  const length = () => said == null ? TIME.tab + TIME.picture : TIME.tab;
 
   function build() {
     const W = week.clientWidth, H = week.offsetHeight, small = W < 860;
     lines = pictures.map((p, i) => { const tl = new Timeline(); if (!i) signals(tl); else { p.replaceChildren(); p.make(tl, pen(p, W, H), W, H, small); } return tl; });
     pictures[2].setAttribute('aria-label', H < 400 ? ALT[1].replace('Instagram, YouTube', 'Instagram') : ALT[1]);
-    size = W + 'x' + H; measure(SAY[cur]); paint();
+    size = W + 'x' + H; k = Math.min(2, devicePixelRatio); canvas.width = W * k; canvas.height = H * k; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    if (from) { if (said == null) from = { pics: [], ...flat() }; else drop(); }
+    measure(SAY[cur]); paint();
   }
-  const ENDS = TIME.tab - TIME.back;
+
+  /* the line between two pictures. `from` is what it comes from: the pictures on their way out (`i`, and how much of each was left), and the line */
+  const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d'); canvas.className = 'thread'; shows.append(canvas);
+  let from = null, drawn = null, k = 1;
+  const flat = () => ({ line: Q.map(() => [Math.round(week.offsetHeight * .46), .55]), width: 2.2 });
+  const take = (i, t) => ({ line: lines[i].ink.at(t), width: lines[i].ink.width });
+  const hide = i => { const p = pictures[i]; p.style.maskImage = p.style.zIndex = ''; p.style.visibility = 'hidden'; lines[i].ink.els.forEach(e => { e.style.opacity = ''; }); };
+  function drop(keep = []) {
+    from?.pics.forEach(({ i }) => { if (!keep.some(k => k.i === i)) hide(i); });
+    lines[cur]?.ink.els.forEach(e => { e.style.opacity = ''; }); from = drawn = null; canvas.style.visibility = 'hidden';
+  }
+  function thread(now) {
+    if (!from) return;
+    const to = lines[cur].ink, leaves = q => Math.max(said == null ? -9 : 0, to.reach(q) - TIME.bend), start = leaves(0); // where and when the line starts to bend
+    if (now >= to.over && t >= TIME.clear) return drop();
+    if (t >= TIME.clear) { from.pics.forEach(pic => hide(pic.i)); from.pics = []; }
+    from.pics.forEach(pic => {
+      pic.now = pic.left.map((was, i) => was * (1 - E.sweep(unit((t / TIME.clear - .5 * i / 12) / .5))));
+      pictures[pic.i].style.maskImage = `linear-gradient(90deg,${pic.now.map(s => `rgb(0 0 0/${r1(100 * s) / 100})`)})`;
+      lines[pic.i].ink.els.forEach(e => { e.style.opacity = 0; });
+    });
+    to.els.forEach(e => { e.style.opacity = 0; });
+    const goal = to.at(now), W = week.clientWidth;
+    const line = Q.map((q, i) => { const g = E.sweep(unit((now - leaves(q)) / (to.reach(q) - leaves(q)))), [ay, a] = from.line[i], [by, b] = goal[i]; return [mix(ay, by, g), mix(a, b, a ? g : unit(g * 2.5))]; });
+    const width = mix(from.width, to.width, unit((now - start) / (to.reach(1) - start))); drawn = { line, width };
+    canvas.style.visibility = ''; canvas.style.zIndex = to.front ? 3 : 1;
+    ctx.setTransform(k, 0, 0, k, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.strokeStyle = ORANGE; ctx.lineWidth = width; ctx.lineJoin = 'round';
+    for (let i = 0; i < N;) { // one stroke for every stretch of the same strength
+      const a = Math.round(line[i][1] * 50); let j = i; ctx.beginPath(); ctx.moveTo(Q[i] * W, line[i][0]); do { j++; ctx.lineTo(Q[j] * W, line[j][0]); } while (j < N && Math.round(line[j][1] * 50) === a); if (a) { ctx.globalAlpha = a / 50; ctx.stroke(); } i = j;
+    }
+  }
   function paint() {
-    let e = 0;
-    if (still.matches) { at = TIME.tab; seen = 1; }
-    else if (leave) { at = leave.at; e = Math.max(leave.e, .001); seen = leave.seen * (1 - unit(leave.e / .25)); }
-    else { at = Math.min(t, ENDS); e = t - ENDS; seen = 1 - unit(e / TIME.fade); }
-    if (e <= 0) out(at, 0); msg.seek(at); out(at, e); lines[cur].seek(t - TIME.picture);
-    pictures[cur].style.opacity = seen;
-    tabs[next ?? cur].style.setProperty('--p', next == null ? unit(t / TIME.tab) : 0);
+    const own = ownTime(); at = still.matches ? TIME.tab : (said ?? 0) + t;
+    msg.seek(at); swapping(t); lines[cur].seek(own); if (!still.matches) thread(own);
+    tabs[cur].style.setProperty('--p', unit(t / length()));
   }
-  function light(i) { tabs.forEach((b, k) => { b.classList.toggle('on', k == i); b.setAttribute('aria-pressed', k == i); }); }
-  function show(i, at = 0) {
-    cur = i; t = still.matches ? TIME.tab : at; next = leave = null;
-    pictures.forEach((p, k) => { p.style.visibility = k == i ? '' : 'hidden'; });
-    light(i); measure(SAY[i]); paint();
+  function show(i, first = false) {
+    const own = ownTime(), old = { width: bubble.offsetWidth, x: new DOMMatrix(getComputedStyle(bubble).transform).e, text: done.textContent }; let then = null;
+    if (!still.matches) {
+      const pics = first || away ? [] : [...(from?.pics.map(p => ({ i: p.i, left: p.now ?? p.left })) ?? []), { i: cur, left: Array(13).fill(1) }].filter(p => p.i !== i && p.left.some(s => s > .02));
+      then = { ...(first || away ? flat() : drawn ?? (from ? { line: from.line, width: from.width } : take(cur, own))), pics }; // a line that is on its way goes on from where it is
+      said = first ? null : Math.max(at, TIME.icons);
+    }
+    drop(then?.pics); from = then; hold = false; lines[i].reset?.(); was.remove(); swap = null;
+    cur = i; t = still.matches ? TIME.tab : 0;
+    pictures.forEach((p, k) => { const going = from?.pics.some(o => o.i === k); p.style.visibility = k === i || going ? '' : 'hidden'; p.style.zIndex = k === i ? 2 : ''; if (k === i) p.style.maskImage = ''; });
+    tabs.forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-pressed', k === i); b.style.setProperty('--p', 0); });
+    measure(SAY[i]);
+    if (said != null && !still.matches && old.text !== SAY[i]) { swap = old; was.textContent = old.text; was.style.left = typing.pad / 2 + 'px'; was.style.width = old.width - typing.pad + 'px'; bubble.append(was); }
+    paint();
   }
   function tick(now) {
     raf = 0; if (!playing) return;
     const step = Math.min(.1, Math.max(0, now - last) / 1000); last = now;
-    if (leave) { leave.e += step * 1.6; if (leave.e >= outFor(leave.at)) show(next); else paint(); }
-    else { t += step; if (t >= TIME.tab) show((cur + 1) % tabs.length, t - TIME.tab); else paint(); }
+    if (!hold) { t += step; if (t >= length()) show((cur + 1) % tabs.length); else paint(); }
     raf = requestAnimationFrame(tick);
   }
   function play() { if (playing || still.matches) return; playing = true; last = performance.now(); if (!raf) raf = requestAnimationFrame(tick); }
   function pause() { playing = false; }
-  tabs.forEach((b, i) => b.addEventListener('click', () => { if (still.matches) return show(i); next = i; leave ??= { at, seen, e: Math.max(0, t - ENDS) }; light(i); paint(); play(); }));
+  tabs.forEach((b, i) => b.addEventListener('click', () => { show(i); play(); }));
 
   new IntersectionObserver(all => {
     const e = all[all.length - 1], seen = e.intersectionRect.height / Math.min(e.boundingClientRect.height, e.rootBounds.height);
-    if (!seen) { pause(); if (!away) { away = true; show(next ?? cur); } return; } // gone: this tab starts again next time
+    if (!seen) { pause(); if (!away) { away = true; show(cur, said == null); } return; } // gone: this tab starts again next time, without the typing
     away = false;
     if (seen >= START_AT) play(); else if (seen < STOP_AT) pause();
   }, { threshold: Array.from({ length: 51 }, (_, i) => i / 50) }).observe(section);
 
   new ResizeObserver(() => { if (week.clientWidth + 'x' + week.offsetHeight !== size) build(); }).observe(week);
   still.addEventListener('change', () => { pause(); show(cur); });
-  build(); show(0);
+  build(); show(0, true);
   document.fonts.ready.then(build);
-  window.adneckAsk = { time: TIME, play, pause, seek: (i, at) => { pause(); show(i, at); }, get ends() { return lines.map(l => Math.max(...l.tracks.map(k => k.start + k.length))); }, get state() { return { tab: cur, t, playing }; } };
+  window.adneckAsk = { time: TIME, play, pause, seek: (i, at, old) => { pause(); if (old != null) { away = true; show(old); t = TIME.tab - .01; paint(); away = false; show(i); } else show(i, true); t = at; paint(); }, go: x => { t = x; paint(); }, get ends() { return lines.map(l => Math.max(...l.tracks.map(k => k.start + k.length))); }, get state() { return { tab: cur, t, playing }; } };
 });
