@@ -8,6 +8,9 @@ Run it: `node server.js`, then open http://localhost:4190
 - `styles.css`: all styles, in the same order. `--gap` at the top is the 140 px section spacing.
 - `ask.js`: the six animated tabs. `TIME` at the top sets the pace of all six at once, `START_AT` is how much of the section must be on screen before it starts.
 - `motion.js`: everything else that moves: hero connectors, the three "How it works" cards, the goal chat, the icons in the tools grid, the closing blocks, the button hover, the Monthly/Yearly switch, the questions and the copy button. `PACE` at the top sets the speeds, `T` in the goal part lists its moments in seconds.
+- `?v=` after the file names in `index.html`: change it whenever you change that file, otherwise returning visitors can get an old copy for a few minutes
+- Phones: under 640 px the "Ask once" pictures are 360 px tall (`.week` in `styles.css`) and `ask.js` draws compact versions, so the tabs stay on the same screen
+- Both scripts wait for all stylesheets before they measure anything. Safari needs this: it runs scripts before the Google Fonts stylesheet has arrived
 - `assets/`: logos, icons and line art
 - Fonts load from Google Fonts: Geist, Geist Mono, Hedvig Letters Serif
 

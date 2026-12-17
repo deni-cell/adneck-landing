@@ -9,7 +9,8 @@ const PACE = {
   icons: { pull: .13, reach: 210 },    // tools grid: an icon leans at most about 8px, from at most 210px away
 };
 
-(() => {
+// Safari runs scripts before the stylesheets (fonts included) are in, and would measure an unstyled page: wait for them
+Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sheet || new Promise(done => { l.addEventListener('load', done); l.addEventListener('error', done); }))).then(() => {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   still.addEventListener('change', () => location.reload());
 
@@ -331,6 +332,8 @@ const PACE = {
       start: .2, stop: .05, end: T.end, // the headline is on screen
       // so nothing is missed: a few letters in, typing waits until the chat is on screen, and on a phone the budget (below the chat) waits too
       wait: (t, step) => {
+        // scrolled past the chat on a phone: the rest of it runs in half a second, so the budget is never an empty space
+        if (innerWidth <= 1140 && t < T.card && chat.getBoundingClientRect().top < -.2 * tall.chat[5]) { p.t = Math.min(T.card, t + step * T.card / .5); return false; }
         const at = [[T.type + .3, chat, .75], [T.hand, card, .45]].find(([at]) => t < at && t + step >= at); if (!at) return false;
         const b = at[1].getBoundingClientRect(); return b.top + b.height * at[2] > innerHeight;
       },
@@ -383,4 +386,4 @@ const PACE = {
   }
 
   window.adneckMotion = players;
-})();
+});

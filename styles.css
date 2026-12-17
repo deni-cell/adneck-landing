@@ -305,6 +305,8 @@ h1 { font: 400 68px/70px var(--serif); letter-spacing: -.025em; margin-block: -9
 .talk.live p { position: absolute; right: 36px; top: 0; max-width: calc(100% - 40px); transform-origin: 100% 100%; will-change: transform, opacity; }
 .stage.live .chat { overflow: hidden; } .stage.live .card { overflow: hidden; }
 .stage.live .wire { background: linear-gradient(#f0622f, #f0622f) 0 0 / 0 100% no-repeat; } .stage.live .wire::before { transform: scale(var(--one, 0)); } .stage.live .wire::after { transform: scale(var(--two, 0)); box-shadow: 0 0 0 3px var(--ring, #f5f2ea); }
+/* own layers: without them Safari redraws all the soft shadows with every frame */
+.stage.live .dial svg, .stage.live .dial p, .stage.live .dial::after, .stage.live .row, .stage.live .top span { will-change: transform; }
 .stage.live .box { position: absolute; inset: auto 16px 16px; margin: 0; z-index: 1; isolation: isolate; background: none; box-shadow: none; }
 .stage.live .box::before { content: ""; position: absolute; z-index: -2; inset: -14px -15px -15px; border-radius: 0 0 17px 17px; background: linear-gradient(#1c1c1e00, #1d1d1f 14px); }
 .stage.live .box::after { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: 13px; background: #18181a; box-shadow: inset 0 0 0 1px var(--line), var(--well); }
@@ -396,7 +398,17 @@ h1 { font: 400 68px/70px var(--serif); letter-spacing: -.025em; margin-block: -9
 @media (max-width: 640px) {
   .pricing h2 { font-size: 34px; line-height: 40px; }
   .q, .a { font-size: 15px; padding-inline: 14px; }
+  .box { padding-inline: 14px; font-size: clamp(11.5px, 3.65vw, 14.5px); } .box span { white-space: nowrap; }
+  .one p, .lead2, .say > p:not(.note), .list summary { text-wrap: balance; }
+  /* Ask once: headline, message, picture and tabs fit on one phone screen. ask.js draws its compact pictures when .week is under 400 tall. */
+  .askq { margin-top: 24px; } .shows { margin-top: 14px; }
+  .week { height: 360px; } .trend { height: 128px; } .days { height: 158px; } .days li { padding-top: 134px; font-size: 12px; }
+  .sig i { top: calc(var(--dot) * .291 - 6px); } .sigs { gap: 10px; margin-top: 40px; padding: 0 20px; }
+  .sig .tl { width: 37px; height: 37px; border-radius: 10px; scale: 1; } .sig .tl img { zoom: .8; } .sig span:last-child { font-size: 13px; line-height: 17px; } .sig b { font-size: 15px; line-height: 20px; }
+  .winner.flat .tl { top: 19px; } .winner.flat b { top: 13px; } .winner.flat em { top: 44px; }
+  .tabs { grid-template-columns: repeat(3, 1fr); height: auto; } .tabs li { height: 60px; } .tabs li, .tabs li:nth-child(2n) { border-left: 1px solid var(--line); } .tabs li:nth-child(3n+1) { border-left: 0; } .tabs li:nth-child(3) { border-top: 0; } .tabs li:nth-child(n+4) { border-top: 1px solid var(--line); }
+  .tabs button { flex-direction: column; gap: 5px; font-size: 13px; line-height: 16px; } .tabs i { width: 18px; height: 18px; -webkit-mask-size: 18px; mask-size: 18px; }
   .askq { gap: 8px; } .askq .q { font-size: 14px; padding-inline: 12px; white-space: nowrap; } .deck .ic { flex: none; width: 32px; height: 32px; } .deck .ic + .ic { margin-left: -10px; }
 }
 @media (max-width: 350px) { .fan { zoom: .9; } .q, .a { font-size: 14px; padding-inline: 11px; } .talk { padding-right: 12px; } .talk.live p { right: 12px; max-width: calc(100% - 20px); } .askq .q { font-size: 13px; padding-inline: 9px; } .cap p { font-size: 13px; } }
-@media (max-width: 350px) { .dial { zoom: .76; } .askq { height: 60px; } .askq .q { flex: 0 1 auto; white-space: normal; } }
+@media (max-width: 350px) { .ask h2 { font-size: 31px; line-height: 37px; } .box { padding-inline: 11px; } .dial { zoom: .76; } .askq { height: 60px; } .askq .q { flex: 0 1 auto; white-space: normal; } }

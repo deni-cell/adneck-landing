@@ -14,7 +14,8 @@ const TIME = {
 const START_AT = .7;   // starts once this much of the section is on screen
 const STOP_AT = .25;   // pauses when less than this is left
 
-(() => {
+// Safari runs scripts before the stylesheets (fonts included) are in, and would measure an unstyled page: wait for them
+Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sheet || new Promise(done => { l.addEventListener('load', done); l.addEventListener('error', done); }))).then(() => {
   const section = document.querySelector('.ask');
   const shows = section.querySelector('.shows'), week = section.querySelector('.week');
   const row = section.querySelector('.askq'), bubble = row.querySelector('.q'), deck = row.querySelector('.deck');
@@ -53,6 +54,7 @@ const STOP_AT = .25;   // pauses when less than this is left
   /* ---------- drawing helpers ---------- */
   const LOGO = { meta: 'meta', google: 'google-ads', tiktok: 'tiktok-on-white', instagram: 'instagram', youtube: 'youtube', note: 'tiktok' };
   const el = (cls, css, html = '') => { const e = document.createElement('div'); e.className = cls; e.style.cssText = css; e.innerHTML = html; return e; };
+  const low = H => H < 400 ? H - 32 : H - 52;  // where the small print sits on small screens; under 400 tall means phone
   const pen = (box, W, H) => {
     const put = e => (box.append(e), e);
     const api = {
@@ -70,7 +72,7 @@ const STOP_AT = .25;   // pauses when less than this is left
       logo: (logo, x, y) => put(el('', `left:${x}px;top:${y}px`, `<img src="assets/logos/${LOGO[logo]}.svg" alt="" style="width:16px;height:16px;object-fit:contain">`)),
       dot: (x, y) => put(el('dot', `left:${x - 6}px;top:${y - 6}px`)),
       stem: (x, a, b) => put(el('stem', `left:${x - .5}px;top:${a}px;height:${b - a}px`)),
-      columns: (tl, at, names = []) => { for (let i = 1; i < 7; i++) { const c = put(el('daycol', `left:${Math.round(i * W / 7)}px`)); tl.fade(c, at(i / 7), .5); } return names.map((n, i) => api.axis(n, r1(W / 7 * (i + .5)), H - 52, 'c')); },
+      columns: (tl, at, names = []) => { for (let i = 1; i < 7; i++) { const c = put(el('daycol', `left:${Math.round(i * W / 7)}px`)); tl.fade(c, at(i / 7), .5); } return names.map((n, i) => api.axis(n, r1(W / 7 * (i + .5)), low(H), 'c')); },
     };
     return api;
   };
@@ -91,9 +93,9 @@ const STOP_AT = .25;   // pauses when less than this is left
 
   /* ---------- 2 Competitor ads: seven weeks pass, ads come and go, one keeps running ---------- */
   function rivals(tl, d, W, H, small) {
-    const pad = small ? 20 : 47, day = W / 49, X = k => W - k * day, top = 44, tall = small ? 104 : 84, sweep = 2;
+    const pad = small ? 20 : 47, day = W / 49, X = k => W - k * day, phone = H < 400, top = phone ? 12 : 44, tall = small && !phone ? 104 : 84, sweep = 2;
     const rows = [[[45, 12, 'Quality care'], [29, 9, 'Meet the team'], [15, 10, 'Whitening week']], [[40, 9, 'Winter check-up'], [26, 13, 'New patient price']], [[36, 13, 'Before and after'], [19, 11, 'Kids go free']]];
-    const first = small ? 170 : 150, step = small ? 74 : 56, thick = small ? 54 : 46;
+    const first = phone ? 112 : small ? 170 : 150, step = phone ? 48 : small ? 74 : 56, thick = phone ? 36 : small ? 54 : 46;
     d.columns(tl, x => sweep * sweepTime(x));
     const now = d.put(el('now', ''));
     rows.forEach((r, i) => r.forEach(([from, long, name]) => {
@@ -101,7 +103,7 @@ const STOP_AT = .25;   // pauses when less than this is left
       tl.add(0, sweep, p => { const n = Math.min(w, p * W - x); b.style.width = Math.max(0, n) + 'px'; b.style.visibility = n > 2 ? '' : 'hidden'; }, E.sweep);
       tl.add(sweep * sweepTime(Math.min(1, (x + w) / W)), .5, p => b.style.setProperty('--live', 1 - p));
     }));
-    const winner = d.put(el('winner' + (small ? ' tight' : ''), `left:${pad}px;top:${top}px;height:${tall}px`, `<span class="tl"><img src="assets/logos/meta.svg" alt=""></span><b>Free first visit, ends Sunday</b><em></em>`)), days = winner.lastChild;
+    const winner = d.put(el('winner' + (small ? ' tight' : '') + (phone ? ' flat' : ''), `left:${pad}px;top:${top}px;height:${tall}px`, `<span class="tl"><img src="assets/logos/meta.svg" alt=""></span><b>Free first visit, ends Sunday</b><em></em>`)), days = winner.lastChild;
     if (small) winner.style.fontSize = Math.min(26, (W - 116) / 12) + 'px';
     tl.add(0, sweep, p => {
       const n = Math.max(0, p * W - pad + 14 * unit((p - .96) / .04)); winner.style.width = n + 'px'; winner.style.visibility = n > 4 ? '' : 'hidden';
@@ -109,11 +111,11 @@ const STOP_AT = .25;   // pauses when less than this is left
     }, E.sweep);
     tl.count(days, 0, sweep, 0, 47, n => `${n} day${n == 1 ? '' : 's'} and running`, E.sweep);
     tl.add(0, sweep, p => { now.style.transform = `translateX(${p * W}px)`; now.style.opacity = Math.min(1, p * 12, (1 - p) * 12); }, E.sweep);
-    const gap = first + step * 3, low = small ? 54 : 58;
-    const lane = d.svg(`<path d="M${W} ${gap}H${pad + 12}a12 12 0 0 0 -12 12v${low - 24}a12 12 0 0 0 12 12H${W}" stroke="${ORANGE}" stroke-opacity=".8" stroke-width="1.4" stroke-dasharray="4 6" stroke-linecap="round"/>`);
-    const none = d.text('Nobody nearby offers evenings', pad + 16, gap + low / 2 - 12);
+    const gap = first + step * 3, deep = phone ? 42 : small ? 54 : 58;
+    const lane = d.svg(`<path d="M${W} ${gap}H${pad + 12}a12 12 0 0 0 -12 12v${deep - 24}a12 12 0 0 0 12 12H${W}" stroke="${ORANGE}" stroke-opacity=".8" stroke-width="1.4" stroke-dasharray="4 6" stroke-linecap="round"/>`);
+    const none = d.text('Nobody nearby offers evenings', pad + 16, gap + deep / 2 - 12);
     tl.reveal(lane, sweep + .1, .75); tl.rise(none, sweep + .3, 0, -8);
-    tl.fade(d.axis('7 weeks ago', pad, H - 52), .15); tl.fade(d.axis('Today', W - pad, H - 52, 'r'), sweep - .35);
+    tl.fade(d.axis('7 weeks ago', pad, low(H)), .15); tl.fade(d.axis('Today', W - pad, low(H), 'r'), sweep - .35);
   }
 
   /* ---------- 3 New ads: the same ad lands in Instagram, YouTube and TikTok ---------- */
@@ -178,7 +180,10 @@ const STOP_AT = .25;   // pauses when less than this is left
   }
   function ads(tl, d, W, H) {
     const pw = 198, yw = 644, h = 396; let put;
-    if (W < 600) { // phone: YouTube on top, the two phones under it
+    if (H < 400) { // phone: Instagram and TikTok side by side
+      const k = Math.min((H - 20) / h, (W - 40 - 12) / 2 / pw), x = (W - 2 * pw * k - 12) / 2, y = (H - h * k) / 2 - 2;
+      put = [[instagram, x, y, pw, k], [tiktok, x + pw * k + 12, y, pw, k]];
+    } else if (W < 600) { // narrow: YouTube on top, the two phones under it
       const c = Math.min(W - 40, 318), x = (W - c) / 2, ky = c / yw, kp = (c - 14) / 2 / pw, y = Math.max(16, (H - h * ky - h * kp - 18) / 2 - 6), low = y + h * ky + 18;
       put = [[instagram, x, low, pw, kp], [youtube, x, y, yw, ky], [tiktok, x + c - pw * kp, low, pw, kp]];
     } else {
@@ -197,8 +202,8 @@ const STOP_AT = .25;   // pauses when less than this is left
 
   /* ---------- 4 Budget moves: $45 leaves Instagram and flows up to Google Search ---------- */
   function budget(tl, d, W, H, small) {
-    const k = small ? 2.05 : 1.7, g = small ? 28 : 24, pad = small ? 20 : 47, R = W - pad, x1 = W * (small ? .42 : .286), x2 = W * (small ? .73 : .714), m = (x1 + x2) / 2;
-    const G = 46, T = G + 60 * k + g, I = T + 40 * k + g, up = I - (G + 60 * k), num = small ? 22 : 30, main = small ? 46 : 64;
+    const phone = H < 400, k = phone ? 1.5 : small ? 2.05 : 1.7, g = phone ? 18 : small ? 28 : 24, pad = small ? 20 : 47, R = W - pad, x1 = W * (small ? .42 : .286), x2 = W * (small ? .73 : .714), m = (x1 + x2) / 2;
+    const G = phone ? 12 : 46, T = G + 60 * k + g, I = T + 40 * k + g, up = I - (G + 60 * k), num = small ? 22 : 30, main = phone ? 42 : small ? 46 : 64;
     const g0 = small ? .4 : .2, g1 = small ? .56 : .42; // where the orange starts to show
     const curve = (a, b) => `${r1(a)}H${r1(x1)}C${r1(m)} ${r1(a)} ${r1(m)} ${r1(b)} ${r1(x2)} ${r1(b)}H${W}`;
     const band = (a, b, t) => `M0 ${curve(a, b)}V${r1(b + t)}H${r1(x2)}C${r1(m)} ${r1(b + t)} ${r1(m)} ${r1(a + t)} ${r1(x1)} ${r1(a + t)}H0Z`;
@@ -226,13 +231,13 @@ const STOP_AT = .25;   // pauses when less than this is left
     tl.count(ins, 1.35, 1.1, 70, 25, n => '$' + n); tl.count(goo, 1.6, 1.1, 60, 105, n => '$' + n);
     tl.add(1.6, 1.1, p => { goo.style.transform = `scale(${mix(num / main, 1, p)})`; }, E.inOut);
     tl.rise(more, 2.35, 10);
-    const y = small ? H - 52 : H - 48; tl.fade(d.axis('Today', pad, y), .2); tl.fade(d.axis('From tomorrow', R, y, 'r'), 1.4, .5);
+    const y = small ? low(H) : H - 48; tl.fade(d.axis('Today', pad, y), .2); tl.fade(d.axis('From tomorrow', R, y, 'r'), 1.4, .5);
   }
 
   /* ---------- 5 Learning: results stream in and become three lessons, then forty ---------- */
   function learning(tl, d, W, H, small) {
     let seed = 77; const rnd = () => ((seed = Math.imul(seed ^ seed >>> 15, 2246822519) + 1 | 0) >>> 0) / 4294967296;
-    const K = small ? [86, 206, 326] : [92, 206, 320], tiny = W < 345, kx = tiny ? 38 : small ? 64 : W * 520 / 1294, u = kx / 520, ex = small ? W - 36 : W - 214, ey = small ? 440 : 206, n = 45, deep = small ? 400 : 392;
+    const phone = H < 400, K = phone ? [46, 126, 206] : small ? [86, 206, 326] : [92, 206, 320], tiny = W < 345, kx = tiny ? 38 : small ? 64 : W * 520 / 1294, u = kx / 520, ex = small ? W - 36 : W - 214, ey = phone ? 270 : small ? 440 : 206, n = 45, deep = phone ? 280 : small ? 400 : 392;
     let threads = '', dots = ''; const curves = [];
     for (let i = 0; i < n; i++) {
       const y = 8 + i * deep / (n - 1), b = Math.min(2, Math.floor(i / 15)), j = i % 7 == 3 ? (b + 1) % 3 : i % 11 == 5 ? (b + 2) % 3 : b, o = r1(.35 + rnd() * .5), c1 = (200 + rnd() * 80) * u, c2 = 340 * u;
@@ -251,34 +256,34 @@ const STOP_AT = .25;   // pauses when less than this is left
     [['Studio shots get returned more', '250 orders matched to ads'], ['Evening offers fill quiet nights', '11 weeks of bookings'], ['People who search are ready to book', '37 booked visits']].forEach(([a, b], i) => {
       const at = .85 + i * .14;
       tl.pop(d.dot(kx, K[i]), at, 0, .35); tl.draw(lines[i], at + .05, 1.1);
-      tl.rise(d.text(a, kx + 2, K[i] - 38, tiny ? { s: 14 } : {}), at + .15, 0, -8); tl.rise(d.sub(b, kx + 2, K[i] + 11), at + .25, 0, -8);
+      tl.rise(d.text(a, kx + 2, K[i] - 38, tiny ? { s: 14 } : W < 385 ? { s: 14.5 } : {}), at + .15, 0, -8); tl.rise(d.sub(b, kx + 2, K[i] + 11), at + .25, 0, -8);
     });
     tl.pop(d.dot(ex, ey), 2.05, 0, .4);
-    const forty = small ? d.big('40', ex - 22, 388, 72, { ls: -4, a: 'r' }) : d.big('40', ex + 32, 154, 96, { ls: -4 });
-    const label = small ? d.sub('lessons remembered', ex - 22, 466, { a: 'r' }) : d.sub('lessons remembered', ex + 36, 258);
+    const forty = small ? d.big('40', ex - 22, phone ? 234 : 388, phone ? 56 : 72, { ls: -4, a: 'r' }) : d.big('40', ex + 32, 154, 96, { ls: -4 });
+    const label = small ? d.sub('lessons remembered', ex - 22, phone ? 294 : 466, { a: 'r' }) : d.sub('lessons remembered', ex + 36, 258);
     tl.fade(forty, 2.05, .3); tl.count(forty, 2.05, .95, 0, 40, v => v, E.out); tl.rise(label, 2.3, 8);
-    const y = small ? H - 52 : H - 48, pad = small ? 20 : 47;
+    const y = small ? low(H) : H - 48, pad = small ? 20 : 47;
     if (W > 344) { tl.fade(d.axis('Your ads and results', pad, y), .2); if (!small) tl.fade(d.axis('What they mean', kx, y), 1); tl.fade(d.axis('What the next ad starts with', W - pad, y, 'r'), 2.3); }
   }
 
   /* ---------- 6 Your limits: spend climbs, meets the cap, and asks ---------- */
   function limits(tl, d, W, H, small) {
-    const cap = 150, pad = small ? 20 : 47, hx = r1(W * (small ? .36 : 712 / 1294)), low = small ? H - 150 : 352, floor = small ? H - 60 : 400, u = hx / 712, sweep = 1.9, from = .55;
-    const X = v => r1(v * u), Y = v => r1(cap + (v - cap) * (low - cap) / 202);
+    const phone = H < 400, cap = phone ? 104 : 150, pad = small ? 20 : 47, hx = r1(W * (small ? .36 : 712 / 1294)), base = small ? H - 150 : 352, floor = phone ? H - 36 : small ? H - 60 : 400, u = hx / 712, sweep = 1.9, from = .55;
+    const X = v => r1(v * u), Y = v => r1(cap + (v - 150) * (base - cap) / 202);
     const when = x => from + sweep * sweepTime(x);
     d.columns(tl, when, ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']).forEach((n, i) => tl.fade(n, when((i + .2) / 7), .5));
     let h = ''; for (let x = -160; x < W; x += 12) h += `M${x} ${cap}L${x + 150} 0`;
     const past = d.svg(`<defs><linearGradient id="hf" x1="0" y1="0" x2="0" y2="${cap}" gradientUnits="userSpaceOnUse"><stop stop-color="#3a3a3e" stop-opacity="0"/><stop offset="1" stop-color="#3a3a3e"/></linearGradient></defs><path d="${h}" stroke="url(#hf)"/>`), line = d.svg(`<path d="M0 ${cap}H${W}" stroke="#8d8d91"/>`);
-    const curve = `M0 ${low}C${X(150)} ${Y(330)} ${X(200)} ${Y(322)} ${X(300)} ${Y(296)}C${X(440)} ${Y(260)} ${X(520)} ${cap} ${hx} ${cap}H${W}`;
+    const curve = `M0 ${base}C${X(150)} ${Y(330)} ${X(200)} ${Y(322)} ${X(300)} ${Y(296)}C${X(440)} ${Y(260)} ${X(520)} ${cap} ${hx} ${cap}H${W}`;
     const spend = d.svg(`<defs><linearGradient id="lf" x1="0" y1="${cap}" x2="0" y2="${floor}" gradientUnits="userSpaceOnUse"><stop stop-color="${ORANGE}" stop-opacity=".2"/><stop offset="1" stop-color="${ORANGE}" stop-opacity="0"/></linearGradient></defs><path d="${curve}V${floor}H0Z" fill="url(#lf)"/><path d="${curve}" stroke="${ORANGE}" stroke-width="2.2"/>`);
-    const wide = small ? W - hx - 30 : 298 * W / 1294, top = small ? 52 : 40;
-    const free = d.svg(`<path d="M${hx} ${cap}C${r1(hx + wide * .36)} ${cap} ${r1(hx + wide * .63)} 70 ${r1(hx + wide)} ${top}" stroke="${DOT}" stroke-width="1.6" stroke-dasharray="2 7" stroke-linecap="round"/>`);
-    const without = small ? d.sub('$140 without a cap', W - 16, 24, { a: 'r' }) : d.sub('$140 without a cap', hx + wide + 12, 24);
-    const amount = d.big('$120', pad, small ? 82 : 66, small ? 48 : 64), daily = small ? d.sub('your daily cap', pad, 60) : d.sub('your daily cap', pad + 135, 112);
-    const stem = d.stem(hx, cap + 8, 206), dot = d.dot(hx, cap), tile = d.tile('google', hx - 23, 206), tx = small ? hx - 23 : hx + 37, ty = small ? 260 : 207;
-    const ask = d.pair('Search could use $140 a day', 'It stops here and asks you first', tx, ty), bx = tx, by = small ? 316 : 266;
+    const wide = small ? W - hx - 30 : 298 * W / 1294, top = phone ? 34 : small ? 52 : 40, tip = phone ? 130 : 206;
+    const free = d.svg(`<path d="M${hx} ${cap}C${r1(hx + wide * .36)} ${cap} ${r1(hx + wide * .63)} ${phone ? 46 : 70} ${r1(hx + wide)} ${top}" stroke="${DOT}" stroke-width="1.6" stroke-dasharray="2 7" stroke-linecap="round"/>`);
+    const without = small ? d.sub('$140 without a cap', W - 16, phone ? 8 : 24, { a: 'r' }) : d.sub('$140 without a cap', hx + wide + 12, 24);
+    const amount = d.big('$120', pad, phone ? 42 : small ? 82 : 66, small ? 48 : 64), daily = small ? d.sub('your daily cap', pad, phone ? 22 : 60) : d.sub('your daily cap', pad + 135, 112);
+    const stem = d.stem(hx, cap + 8, tip), dot = d.dot(hx, cap), tile = d.tile('google', hx - 23, tip), tx = small ? hx - 23 : hx + 37, ty = phone ? 182 : small ? 260 : 207;
+    const ask = d.pair('Search could use $140 a day', 'It stops here and asks you first', tx, ty), bx = tx, by = phone ? 236 : small ? 316 : 266;
     const yes = d.put(el('mini orange', `left:${bx}px;top:${by}px`, 'Approve')), no = d.put(el('mini', `left:${bx + 82}px;top:${by}px`, 'Not now'));
-    const begin = d.pair('$105 a day', 'Google Search', pad, small ? low + 16 : 268);
+    const begin = d.pair(W < 345 ? '$105' : '$105 a day', phone ? 'Google' : 'Google Search', pad, small ? base + 16 : 268);
     tl.reveal(line, 0, .7, E.inOut); tl.fade(past, .15, .6); tl.rise(amount, .15); tl.rise(daily, .28);
     tl.reveal(spend, from, sweep); tl.rise(begin, from + .15, 8);
     const hit = from + sweep * sweepTime(hx / W);
@@ -365,6 +370,7 @@ const STOP_AT = .25;   // pauses when less than this is left
   function build() {
     const W = week.clientWidth, H = week.offsetHeight, small = W < 860;
     lines = pictures.map((p, i) => { const tl = new Timeline(); if (!i) signals(tl); else { p.replaceChildren(); p.make(tl, pen(p, W, H), W, H, small); } return tl; });
+    pictures[2].setAttribute('aria-label', H < 400 ? ALT[1].replace('Instagram, YouTube', 'Instagram') : ALT[1]);
     size = W + 'x' + H; measure(SAY[cur]); paint();
   }
   const ENDS = TIME.tab - TIME.back;
@@ -406,4 +412,4 @@ const STOP_AT = .25;   // pauses when less than this is left
   build(); show(0);
   document.fonts.ready.then(build);
   window.adneckAsk = { time: TIME, play, pause, seek: (i, at) => { pause(); show(i, at); }, get ends() { return lines.map(l => Math.max(...l.tracks.map(k => k.start + k.length))); }, get state() { return { tab: cur, t, playing }; } };
-})();
+});
