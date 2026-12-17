@@ -258,6 +258,9 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
     now.setAttribute('aria-hidden', true);
     const total = $('.top span', card), rows = $$('.row', card).map(r => ({ row: r, old: $('.old', r), fresh: $('.new', r), value: $('b', r) }));
 
+    // the side that waits is dimmed with the page colour on top, not with transparency: the dot grid behind must not show through
+    const [chatDim, cardDim] = [chat, card].map(e => { const d = make('span', 'dim'); e.append(d); return d; });
+
     let tall, aside = 0, size = '';
     function fit() {
       stage.classList.remove('live'); [stage, chat, card].forEach(e => { e.style.minHeight = e.style.height = ''; delete e._was?.height; });
@@ -276,8 +279,9 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
       const over = ramp(t, T.hand + .5, .6, inOut), back2 = ramp(t, T.back - .1, .55, inOut), set2 = ramp(t, T.signal + .25, .5, inOut), all = ramp(t, T.rest, .6, inOut);
       const chatLit = mix(1, CHAT, Math.max(0, over - back2 + set2 - all)), cardLit = mix(1, CARD, Math.max(0, back2 - set2));
       const inn = ramp(t, 0, .7), slide = ramp(t, T.hand, 1, inOut), shown = ramp(t, T.card, .75);
-      style(chat, { opacity: r2(inn * chatLit), transform: inn === 1 && (slide === 1 || !aside) ? 'none' : `translate(${r2(aside * (1 - slide))}px,${r2(16 * (1 - inn))}px)`, height: r2(steps(t, tall.chat, [T.send, T.work, T.think, T.say2 - .2, T.back])) + 'px' });
-      style(card, { opacity: r2(shown * cardLit), transform: shown === 1 ? 'none' : side ? `translateX(${r2(34 * (1 - shown))}px)` : `translateY(${r2(24 * (1 - shown))}px)` });
+      style(chatDim, { opacity: r2(1 - chatLit) }); style(cardDim, { opacity: r2(1 - cardLit) });
+      style(chat, { opacity: r2(inn), transform: inn === 1 && (slide === 1 || !aside) ? 'none' : `translate(${r2(aside * (1 - slide))}px,${r2(16 * (1 - inn))}px)`, height: r2(steps(t, tall.chat, [T.send, T.work, T.think, T.say2 - .2, T.back])) + 'px' });
+      style(card, { opacity: r2(shown), transform: shown === 1 ? 'none' : side ? `translateX(${r2(34 * (1 - shown))}px)` : `translateY(${r2(24 * (1 - shown))}px)` });
       const grow = ramp(t, T.line, .75, smooth), one = ramp(t, T.dot, .45, back), two = ramp(t, T.land, .45, back);
       style(wire, { visibility: one ? 'visible' : 'hidden', transform: slide === 1 || !aside ? 'none' : `translateX(${r2(aside * (1 - slide))}px)`, backgroundSize: side ? `${r2(grow * 100)}% 100%` : `100% ${r2(grow * 100)}%` });
       if (wire._one !== one) wire.style.setProperty('--one', wire._one = one); if (wire._two !== two) wire.style.setProperty('--two', wire._two = two);

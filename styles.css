@@ -169,6 +169,9 @@ h1 { font: 400 68px/70px var(--serif); letter-spacing: -.025em; margin-block: -9
 .show .mini { width: 74px; height: 30px; display: grid; place-items: center; border-radius: 7px; background: #303033; font: 500 13px/18px var(--sans); color: #fff; } .show .mini.orange { background: linear-gradient(#fb6a39, #f2531f); }
 
 /* 06 Give it a goal */
+/* dot grid from side line to side line. #1f1f20 is the Figma dot (#d2cfc9, overlay) on the page colour */
+.goal { isolation: isolate; }
+.goal::before { content: ""; position: absolute; z-index: -1; inset: 0 auto; left: 50%; width: min(var(--col), 100vw); translate: -50%; background: radial-gradient(circle, #1f1f20 .8px, #1f1f2000 1.2px) 50% 0 / 20px 20px; }
 .stage { display: grid; grid-template-columns: 460px 130px 420px; justify-content: center; align-items: center; margin-top: 64px; }
 .chat { position: relative; height: 588px; border-radius: 18px; background: linear-gradient(#232325, #1c1c1e); box-shadow: inset 0 0 0 1px #39393d, var(--raised); }
 .chat header { display: flex; align-items: center; gap: 12px; height: 69px; padding: 0 24px; border-bottom: 1px solid #323235; }
@@ -303,7 +306,8 @@ h1 { font: 400 68px/70px var(--serif); letter-spacing: -.025em; margin-block: -9
 .acc.live .off > :not(i) { opacity: .55; }
 .talk.live { display: block; }
 .talk.live p { position: absolute; right: 36px; top: 0; max-width: calc(100% - 40px); transform-origin: 100% 100%; will-change: transform, opacity; }
-.stage.live .chat { overflow: hidden; } .stage.live .card { overflow: hidden; }
+.stage.live .chat, .stage.live .card { overflow: hidden; isolation: isolate; }
+.dim { position: absolute; z-index: 3; inset: 0; border-radius: inherit; background: var(--page); opacity: 0; pointer-events: none; }
 .stage.live .wire { background: linear-gradient(#f0622f, #f0622f) 0 0 / 0 100% no-repeat; } .stage.live .wire::before { transform: scale(var(--one, 0)); } .stage.live .wire::after { transform: scale(var(--two, 0)); box-shadow: 0 0 0 3px var(--ring, #f5f2ea); }
 /* own layers: without them Safari redraws all the soft shadows with every frame */
 .stage.live .dial svg, .stage.live .dial p, .stage.live .dial::after, .stage.live .row, .stage.live .top span { will-change: transform; }
