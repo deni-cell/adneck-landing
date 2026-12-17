@@ -16,7 +16,7 @@ const TIME = {
   swap: .3,       // the old question makes room for the new one
 };
 const START_AT = .7;   // starts once this much of the section is on screen
-const STOP_AT = .25;   // pauses when less than this is left
+const STOP_AT = .25;   // freezes when less than this is left, and goes on from there when it is back on screen
 
 // Safari runs scripts before the stylesheets (fonts included) are in, and would measure an unstyled page: wait for them
 Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sheet || new Promise(done => { l.addEventListener('load', done); l.addEventListener('error', done); }))).then(() => {
@@ -418,7 +418,7 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
   const ALT = ['A rival’s free first visit ad has run for 47 days while seven others stopped. Nobody nearby offers evenings.', 'The same “Open till 8” ad shown in Instagram, YouTube and TikTok.', 'From tomorrow $45 a day moves from Instagram to Google Search, which goes from $60 to $105.', 'Results from your ads become three lessons, then 40 lessons remembered.', 'Google Search spend climbs from $105 to your $120 daily cap, then stops and asks you first.'];
   const pictures = [week, ...[rivals, ads, budget, learning, limits].map((make, i) => { const e = el('show', ''); e.setAttribute('role', 'img'); e.setAttribute('aria-label', ALT[i]); e.make = make; shows.append(e); return e; })];
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  let lines = [], cur = 0, t = 0, at = 0, said = null, playing = false, away = true, last = 0, raf = 0, size = '', hold = false;
+  let lines = [], cur = 0, t = 0, at = 0, said = null, playing = false, last = 0, raf = 0, size = '', hold = false;
   // the picture's own clock. `said` is empty while the first question is typed
   const ownTime = () => said == null ? t - TIME.picture : t;
   const length = () => said == null ? TIME.tab + TIME.picture : TIME.tab;
@@ -428,14 +428,13 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
     lines = pictures.map((p, i) => { const tl = new Timeline(); if (!i) signals(tl); else { p.replaceChildren(); p.make(tl, pen(p, W, H), W, H, small); } return tl; });
     pictures[2].setAttribute('aria-label', H < 400 ? ALT[1].replace('Instagram, YouTube', 'Instagram') : ALT[1]);
     size = W + 'x' + H; k = Math.min(2, devicePixelRatio); canvas.width = W * k; canvas.height = H * k; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-    if (from) { if (said == null) from = { pics: [], ...flat() }; else drop(); }
+    if (from) drop();
     measure(SAY[cur]); paint();
   }
 
   /* the line between two pictures. `from` is what it comes from: the pictures on their way out (`i`, and how much of each was left), and the line */
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d'); canvas.className = 'thread'; shows.append(canvas);
   let from = null, drawn = null, k = 1;
-  const flat = () => ({ line: Q.map(() => [Math.round(week.offsetHeight * .46), .55]), width: 2.2 });
   const take = (i, t) => ({ line: lines[i].ink.at(t), width: lines[i].ink.width });
   const hide = i => { const p = pictures[i]; p.style.maskImage = p.style.zIndex = ''; p.style.visibility = 'hidden'; lines[i].ink.els.forEach(e => { e.style.opacity = ''; }); };
   function drop(keep = []) {
@@ -444,7 +443,7 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
   }
   function thread(now) {
     if (!from) return;
-    const to = lines[cur].ink, leaves = q => Math.max(said == null ? -9 : 0, to.reach(q) - TIME.bend), start = leaves(0); // where and when the line starts to bend
+    const to = lines[cur].ink, leaves = q => Math.max(0, to.reach(q) - TIME.bend), start = leaves(0); // where and when the line starts to bend
     if (now >= to.over && t >= TIME.clear) return drop();
     if (t >= TIME.clear) { from.pics.forEach(pic => hide(pic.i)); from.pics = []; }
     from.pics.forEach(pic => {
@@ -469,10 +468,11 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
   }
   function show(i, first = false) {
     const own = ownTime(), old = { width: bubble.offsetWidth, x: new DOMMatrix(getComputedStyle(bubble).transform).e, text: done.textContent }; let then = null;
-    if (!still.matches) {
-      const pics = first || away ? [] : [...(from?.pics.map(p => ({ i: p.i, left: p.now ?? p.left })) ?? []), { i: cur, left: Array(13).fill(1) }].filter(p => p.i !== i && p.left.some(s => s > .02));
-      then = { ...(first || away ? flat() : drawn ?? (from ? { line: from.line, width: from.width } : take(cur, own))), pics }; // a line that is on its way goes on from where it is
-      said = first ? null : Math.max(at, TIME.icons);
+    if (still.matches || first) said = null;
+    else {
+      const pics = [...(from?.pics.map(p => ({ i: p.i, left: p.now ?? p.left })) ?? []), { i: cur, left: Array(13).fill(1) }].filter(p => p.i !== i && p.left.some(s => s > .02));
+      then = { ...(drawn ?? (from ? { line: from.line, width: from.width } : take(cur, own))), pics }; // a line that is on its way goes on from where it is
+      said = Math.max(at, TIME.icons);
     }
     drop(then?.pics); from = then; hold = false; lines[i].reset?.(); was.remove(); swap = null;
     cur = i; t = still.matches ? TIME.tab : 0;
@@ -494,8 +494,6 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
 
   new IntersectionObserver(all => {
     const e = all[all.length - 1], seen = e.intersectionRect.height / Math.min(e.boundingClientRect.height, e.rootBounds.height);
-    if (!seen) { pause(); if (!away) { away = true; show(cur, said == null); } return; } // gone: this tab starts again next time, without the typing
-    away = false;
     if (seen >= START_AT) play(); else if (seen < STOP_AT) pause();
   }, { threshold: Array.from({ length: 51 }, (_, i) => i / 50) }).observe(section);
 
@@ -503,5 +501,5 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
   still.addEventListener('change', () => { pause(); show(cur); });
   build(); show(0, true);
   document.fonts.ready.then(build);
-  window.adneckAsk = { time: TIME, play, pause, seek: (i, at, old) => { pause(); if (old != null) { away = true; show(old); t = TIME.tab - .01; paint(); away = false; show(i); } else show(i, true); t = at; paint(); }, go: x => { t = x; paint(); }, get ends() { return lines.map(l => Math.max(...l.tracks.map(k => k.start + k.length))); }, get state() { return { tab: cur, t, playing }; } };
+  window.adneckAsk = { time: TIME, play, pause, seek: (i, at, old) => { pause(); if (old != null) { show(old); t = TIME.tab - .01; paint(); show(i); } else show(i, true); t = at; paint(); }, go: x => { t = x; paint(); }, get ends() { return lines.map(l => Math.max(...l.tracks.map(k => k.start + k.length))); }, get state() { return { tab: cur, t, playing }; } };
 });
