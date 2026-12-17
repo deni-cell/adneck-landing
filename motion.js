@@ -1,0 +1,386 @@
+/* Motion for every section except "Ask once" (that one is ask.js).
+   Hero connectors, the three "How it works" cards, the goal chat, the tools grid, the questions and the closing blocks.
+   Each picture is a function of time, runs only while it is on screen, and shows its finished state with reduced motion.
+   All times are in seconds. */
+const PACE = {
+  hero: { every: 1.25, speed: 150 },   // a dot arrives every 1.25 s, speed in pixels per second
+  fan: { every: 1.3, speed: 82 },
+  glow: 1.7,                           // how long the light takes to go round the orange square
+  icons: { pull: .13, reach: 210 },    // tools grid: an icon leans at most about 8px, from at most 210px away
+};
+
+(() => {
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  still.addEventListener('change', () => location.reload());
+
+  /* ---------- questions: one open at a time. The block keeps its height, whichever question is open. ---------- */
+  {
+    const list = document.querySelector('.list'), items = [...list.children].map(d => { const p = d.querySelector('p'), box = document.createElement('div'); box.className = 'fold'; p.replaceWith(box); box.append(p); d.removeAttribute('name'); return { d, box }; });
+    const turn = (it, open) => {
+      const from = it.d.open ? it.box.offsetHeight : 0; it.run?.cancel(); it.d.open = true; it.d.classList.toggle('shut', !open);
+      const run = it.run = it.box.animate({ height: [from + 'px', (open ? it.box.scrollHeight : 0) + 'px'] }, { duration: still.matches ? 0 : 380, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'both' });
+      run.onfinish = () => { if (!open) it.d.open = false; run.cancel(); };
+    };
+    items.forEach(it => it.d.firstElementChild.addEventListener('click', e => {
+      e.preventDefault(); const open = !it.d.open || it.d.classList.contains('shut');
+      items.forEach(x => { if (x !== it && x.d.open && !x.d.classList.contains('shut')) turn(x, false); }); turn(it, open);
+    }));
+    let width = 0;
+    const size = () => { // room for all questions plus the longest answer
+      const was = items.map(x => x.d.open); items.forEach(x => { x.d.open = true; });
+      const tall = items.map(x => x.box.firstChild.getBoundingClientRect().height), rows = items.reduce((h, x) => h + x.d.getBoundingClientRect().height - x.box.getBoundingClientRect().height, 0);
+      items.forEach((x, i) => { x.d.open = was[i]; }); list.style.minHeight = Math.ceil(rows + Math.max(...tall)) + 'px';
+    };
+    new ResizeObserver(() => { if (list.clientWidth !== width) { width = list.clientWidth; size(); } }).observe(list); document.fonts.ready.then(size);
+  }
+
+  /* ---------- buttons: the light starts where the mouse comes in and withdraws to where it leaves ---------- */
+  for (const b of document.querySelectorAll('a.btn, button.btn')) {
+    const aim = e => { const r = b.getBoundingClientRect(); b.style.setProperty('--from', Math.round(Math.atan2(e.clientX - r.left - r.width / 2, r.top + r.height / 2 - e.clientY) * 180 / Math.PI)); };
+    const lit = () => +getComputedStyle(b).getPropertyValue('--s');
+    b.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse' && lit() < .05) aim(e); });
+    b.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && lit() > .95) aim(e); });
+  }
+
+  /* ---------- pricing: monthly or yearly. The prices are in the page, from adneck.com. ---------- */
+  {
+    const bill = document.querySelector('.bill'), both = [...bill.querySelectorAll('button')], plans = document.querySelector('.plans'), cells = [...plans.querySelectorAll('[data-y]')];
+    let turn = 0;
+    const choose = year => {
+      const k = year ? 'y' : 'm', id = ++turn; both.forEach((b, i) => b.setAttribute('aria-pressed', i == year)); bill.classList.toggle('year', year); plans.classList.toggle('year', year);
+      for (const a of plans.querySelectorAll('.plan:not(:first-child) a.btn')) { const u = new URL(a.href); year ? u.searchParams.set('bill', 'yearly') : u.searchParams.delete('bill'); a.href = u; }
+      const start = performance.now(), run = cells.map(c => { const price = c.tagName === 'B'; if (!price) { c.classList.add('swap'); setTimeout(() => { if (id === turn) { c.textContent = c.dataset[k]; c.classList.remove('swap'); } }, still.matches ? 0 : 160); } return price && { c, from: +c.textContent.slice(1), to: +c.dataset[k].slice(1) }; }).filter(Boolean);
+      const step = now => { if (id !== turn) return; const p = still.matches ? 1 : Math.min(1, Math.max(0, now - start) / 450), q = 1 - (1 - p) ** 3; run.forEach(({ c, from, to }) => { c.textContent = '$' + Math.round(from + (to - from) * q); }); if (p < 1) requestAnimationFrame(step); };
+      step(start);
+    };
+    both.forEach((b, i) => b.addEventListener('click', () => choose(!!i)));
+  }
+
+  /* ---------- footer: copy the address ---------- */
+  {
+    const bar = document.querySelector('.mcp'), said = bar.querySelector('em'), url = 'https://' + bar.querySelector('b').textContent; let back = 0;
+    bar.querySelector('button').addEventListener('click', async () => {
+      let ok = true;
+      try { await navigator.clipboard.writeText(url); }
+      catch { const t = document.createElement('textarea'); t.value = url; t.style.cssText = 'position:fixed;opacity:0'; bar.append(t); t.select(); ok = document.execCommand('copy'); t.remove(); }
+      said.textContent = ok ? 'Copied' : 'Press Ctrl+C'; bar.classList.toggle('copied', ok); if (!ok) { said.style.opacity = 1; getSelection().selectAllChildren(bar.querySelector('b')); }
+      clearTimeout(back); back = setTimeout(() => { bar.classList.remove('copied'); said.style.opacity = ''; }, 1800);
+    });
+  }
+
+  if (still.matches) return;
+
+  /* ---------- shared helpers ---------- */
+  const $ = (s, at = document) => at.querySelector(s), $$ = (s, at = document) => [...at.querySelectorAll(s)];
+  const unit = v => v < 0 ? 0 : v > 1 ? 1 : v, mix = (a, b, p) => a + (b - a) * p, r2 = n => Math.round(n * 100) / 100;
+  const line = p => p, out = p => 1 - (1 - p) ** 3, soft = p => 1 - (1 - p) ** 4, inOut = p => p < .5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2, smooth = p => p * p * (3 - 2 * p);
+  const back = p => 1 + 2.4 * (p - 1) ** 3 + 1.4 * (p - 1) ** 2;
+  const ramp = (t, at, length, ease = out) => ease(unit((t - at) / length));
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), blend = (a, b, p) => a.map((v, i) => mix(v, b[i], p)), css = c => `rgb(${c.map(Math.round)})`;
+  const make = (tag, cls = '', html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
+  const style = (e, o) => { const was = e._was ??= {}; for (const k in o) if (was[k] !== o[k]) e.style[k] = was[k] = o[k]; };
+  const text = (e, s) => { if (e._text !== s) e.textContent = e._text = s; };
+
+  /* One clock for all of them. A player runs while `start` of it is on screen and waits below `stop`. */
+  const running = new Set(), players = {}; let raf = 0, last = 0;
+  const tick = now => {
+    const step = Math.min(.05, Math.max(0, now - last) / 1000); last = now; raf = 0;
+    for (const p of running) { if (p.wait?.(p.t, step)) continue; p.t += step; if (p.end && p.t >= p.end) { p.t = p.end; p.pause(); p.done = true; } p.frame(p.t); if (p.done) p.finish?.(); }
+    wake();
+  };
+  const wake = () => { if (running.size && !raf) raf = requestAnimationFrame(tick); };
+  function player(name, el, frame, o = {}) {
+    const p = players[name] = {
+      t: 0, frame, end: o.end, wait: o.wait, finish: o.finish, done: false,
+      play() { if (p.done || running.has(p)) return; if (!running.size) last = performance.now(); running.add(p); wake(); },
+      pause() { running.delete(p); },
+      seek(t) { p.pause(); p.held = true; p.t = t; frame(t); },
+      get playing() { return running.has(p); },
+    };
+    const { start = .45, stop = .15 } = o;
+    new IntersectionObserver(all => {
+      const e = all[all.length - 1], seen = e.intersectionRect.height / Math.min(e.boundingClientRect.height, e.rootBounds.height);
+      if (p.held) return;
+      if (!seen && o.again && p.t) { p.pause(); p.t = 0; p.done = false; o.again(); frame(0); return; } // gone from the screen: starts over next time
+      if (seen >= start) p.play(); else if (seen < stop) p.pause();
+    }, { threshold: Array.from({ length: 41 }, (_, i) => i / 40) }).observe(el);
+    frame(0); return p;
+  }
+
+  /* ---------- connectors: dots travel to the orange square, light follows them along the line and goes round the square ---------- */
+  const ORANGE = '255,118,66';
+  const spark = (() => { // a soft round light, drawn once
+    const c = make('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), f = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    for (let i = 0; i <= 10; i++) f.addColorStop(i / 10, `rgba(${ORANGE},${(1 - smooth(i / 10)) ** 1.5})`);
+    g.fillStyle = f; g.fillRect(0, 0, 64, 64); return c;
+  })();
+  function connect(name, box, { paths, view, every, speed, ground, first = .2 }) {
+    const hub = $('.hub', box), canvas = make('canvas', 'flow'), ctx = canvas.getContext('2d'), halo = make('span', 'halo');
+    const lit = make('span', 'lit', '<b><i></i></b>'), inner = $('i', lit);
+    $('svg', box).after(canvas, halo); hub.prepend(lit); box.classList.add('flowing');
+    const lanes = paths.map(d => { // evenly spaced points along each line
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d);
+      const L = p.getTotalLength(); return Array.from({ length: 121 }, (_, i) => { const q = p.getPointAtLength(L * i / 120); return [q.x, q.y]; });
+    });
+    const loop = every * lanes.length; let W, H, k, dots = [];
+    function fit() {
+      const b = box.getBoundingClientRect(), zoom = b.width / box.clientWidth, h = hub.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio) * zoom;
+      W = box.clientWidth; H = box.clientHeight; k = Math.max(.62, Math.min(1, W / view[0]));
+      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+      const size = h.width / zoom, cx = (h.left - b.left) / zoom + size / 2, cy = (h.top - b.top) / zoom + size / 2, grow = 5 * k;
+      Object.assign(halo.style, { left: cx - size / 2 - grow + 'px', top: cy - size / 2 - grow + 'px', width: size + grow * 2 + 'px', height: size + grow * 2 + 'px' });
+      const fast = speed * Math.max(.5, Math.min(1, W / view[0]));
+      dots = lanes.map(points => {
+        const at = points.map(([x, y]) => [x * W / view[0], y * H / view[1]]), far = [0];
+        for (let i = 1; i < at.length; i++) far.push(far[i - 1] + Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1]));
+        let i = 0; while (i < 120 && (Math.abs(at[i][0] - cx) > size / 2 || Math.abs(at[i][1] - cy) > size / 2)) i++; // where it enters the square
+        return { at, far, length: far[120], fast, enter: far[i] / fast, angle: Math.atan2(at[i][0] - cx, cy - at[i][1]) * 180 / Math.PI };
+      });
+      even();
+    }
+    // long lines start earlier, so the dots arrive one by one at an even pace
+    const even = () => { const most = Math.max(...dots.map(d => d.enter)), least = Math.min(...dots.map((d, i) => i * every + most - d.enter)); dots.forEach(d => { d.late = most - d.enter - least; }); };
+    const spot = (d, s) => { let i = 1; while (i < 120 && d.far[i] < s) i++; const p = (s - d.far[i - 1]) / (d.far[i] - d.far[i - 1]); return [mix(d.at[i - 1][0], d.at[i][0], p), mix(d.at[i - 1][1], d.at[i][1], p)]; };
+    const N = 36; let dark = false;
+    function frame(t) {
+      ctx.clearRect(0, 0, W, H);
+      const ring = new Float32Array(N), tail = 96 * k, r = 5 * k; let glowing = false;
+      dots.forEach((d, i) => {
+        const since = t - first - i * every - d.late; if (since < 0) return;
+        const own = since % loop, s = own * d.fast;
+        // the line warms up behind the dot and cools down again
+        if (s < d.length + tail) {
+          const head = Math.min(s, d.length), n = 16;
+          for (let j = n; j >= 0; j--) {
+            const q = s - tail * j / n; if (q < 0 || q > d.length) continue;
+            const a = (1 - j / n) ** 1.6, [x, y] = spot(d, q), z = 15 * k; ctx.globalAlpha = a * .15; ctx.drawImage(spark, x - z, y - z, z * 2, z * 2);
+          }
+          ctx.lineWidth = 2.2 * k; ctx.lineCap = 'butt';
+          for (let j = n; j > 0; j--) {
+            const a = s - tail * j / n, b = s - tail * (j - 1) / n; if (b <= 0 || a >= d.length) continue;
+            const p = spot(d, Math.max(0, a)), q = spot(d, Math.min(d.length, b + .4)); ctx.globalAlpha = (1 - (j - .5) / n) ** 1.5 * .75;
+            ctx.strokeStyle = '#ffa57f'; ctx.beginPath(); ctx.moveTo(...p); ctx.lineTo(...q); ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+          if (s < d.length) { const [x, y] = spot(d, head); ctx.beginPath(); ctx.arc(x, y, r + 1.5, 0, 7); ctx.fillStyle = ground; ctx.fill(); ctx.beginPath(); ctx.arc(x, y, r - 1.5 * k, 0, 7); ctx.fillStyle = '#ff895e'; ctx.fill(); }
+        }
+        // inside: the light spreads from where the dot came in, both ways round, and dissolves where the two meet
+        let age = own - d.enter; if (age < 0 && since >= loop) age += loop;
+        if (age < 0 || age > PACE.glow) return;
+        glowing = true;
+        const p = age / PACE.glow, front = smooth(p) * 1.12, power = smooth(unit(p / .16)) * (1 - smooth(unit((p - .5) / .5)));
+        for (let a = 0; a < N; a++) {
+          let far = Math.abs((a * 360 / N - d.angle + 540) % 360 - 180) / 180; far = far - front;
+          ring[a] += power * Math.exp(-((far / (far < 0 ? .42 : .2)) ** 2));
+        }
+      });
+      if (!glowing) { if (!dark) { dark = true; halo.style.opacity = inner.style.opacity = 0; } return; }
+      dark = false;
+      const round = (c, top) => `conic-gradient(${Array.from({ length: N + 1 }, (_, a) => `rgba(${c},${r2(Math.min(1, ring[a % N]) * top)})`)})`;
+      halo.style.opacity = inner.style.opacity = 1; halo.style.background = round(ORANGE, .5); inner.style.background = round('255,226,204', .6);
+    }
+    fit(); const p = player(name, box, frame, { start: .4, stop: .1 });
+    let size = W + 'x' + H; new ResizeObserver(() => { if (box.clientWidth + 'x' + box.clientHeight !== size) { fit(); size = W + 'x' + H; frame(p.t); } }).observe(box);
+  }
+  connect('hero', $('.map'), {
+    view: [1294, 277], ground: '#131314', ...PACE.hero, first: .5,
+    paths: ['M229 57H318C397 57 391 129 475 129H647', 'M953 150H647', 'M229 243H318C397 243 391 171 475 171H647', 'M1065 57H976C897 57 903 129 819 129H647', 'M341 150H647', 'M1065 243H976C897 243 903 171 819 171H647'],
+  });
+  connect('fan', $('.fan'), {
+    view: [227, 188], ground: '#18181a', ...PACE.fan,
+    paths: ['M26 26H54c62 0 46 68 103 68H188', 'M26 162H54c62 0 46-68 103-68H188', 'M26 94H188'],
+  });
+
+  /* ---------- switches: the accounts are turned on one by one, then off again ---------- */
+  {
+    const list = $('.acc'), rows = $$('li', list), ON = [.5, 1.2, 1.9], OFF = [4.3, 4.75, 5.2], LOOP = 6.4;
+    list.classList.add('live');
+    player('switches', list.closest('.pic'), t => { const own = t % LOOP; rows.forEach((row, i) => { const on = own >= ON[i] && own < OFF[i]; row.classList.toggle('off', !on); row.lastElementChild.classList.toggle('on', on); }); });
+  }
+
+  /* ---------- messages: never more than two. The stack starts to move and the top one fades; once it is gone, the new one comes in. ---------- */
+  {
+    const pic = $('.talk'), INTRO = 3.2, HALF = 5, MOVE = .85, GONE = .42, REPLY = 1.75;
+    pic.append(...[['q', 'And which one should I pause?'], ['a', 'Studio shot. 1 in 3 orders come back.']].map(([c, s]) => { const p = make('p', c); p.textContent = s; p.setAttribute('aria-hidden', true); return p; }));
+    const all = $$('p', pic); pic.classList.add('live'); let H, h, GAP;
+    const fit = () => { H = pic.clientHeight; GAP = 16; h = all.map(p => p.offsetHeight); };
+    // step n: message n - 2 leaves, n - 1 moves up, n comes in. Messages 0 and 1 open the show.
+    const step = n => INTRO + ((n - 2) >> 1) * HALF + (n % 2 ? REPLY : 0), enter = n => n == 0 ? .15 : n == 1 ? 1 : step(n) + GONE;
+    const top = n => (H - h[n % 4] - h[(n + 1) % 4] - GAP) / 2, second = n => top(n - 1) + h[(n - 1) % 4] + GAP; // the two places, for a centred pair
+    const p = player('talk', pic, t => {
+      const from = Math.max(0, Math.floor((t - INTRO) / (HALF * 2))) * 4, show = [];
+      for (let n = Math.max(0, from - 2); n < from + 7; n++) {
+        if (t < enter(n)) continue;
+        const gone = ramp(t, step(n + 2), GONE, smooth); if (gone === 1) continue;
+        const came = ramp(t, enter(n), .6), up = n + 1 >= 2 ? ramp(t, step(n + 1), MOVE, inOut) : 0, off = ramp(t, step(n + 2), MOVE, inOut);
+        const late = n < 2 ? 0 : (second(n - 1) - top(n - 1)) * (1 - ramp(t, step(n), MOVE, inOut)); // the new one travels with the stack
+        const y = n == 0 ? top(0) : mix(second(n), top(n), up) + late;
+        show[n % 4] = { opacity: r2(came * (1 - gone)), transform: `translateY(${r2(y + 16 * (1 - came) - (h[n % 4] + GAP) * off)}px) scale(${r2(mix(.96, 1, came))})` };
+      }
+      all.forEach((m, i) => style(m, show[i] ?? { opacity: 0 }));
+    });
+    const refit = () => { fit(); p.frame(p.t); };
+    new ResizeObserver(refit).observe(pic); document.fonts.ready.then(refit);
+  }
+
+  /* ---------- goal: one place to look at a time. The chat is alone in the middle until the answer is there, then it moves aside and
+     hands over to the budget, which hands back for the approval. The side that waits is dimmed. Plays once and stays. ---------- */
+  {
+    const stage = $('.stage'), chat = $('.chat', stage), card = $('.card', stage), wire = $('.wire', stage), signal = $('i', wire);
+    const ask = $(':scope > .q', chat), work = $('.work', chat), reply = $('.reply', chat), btns = $('.btns', chat), box = $('.box', chat), [yes, no] = btns.children;
+    const SAID = ask.textContent, HINT = box.textContent, N = 130, A = 60, M = 45;
+    box.replaceChildren(make('span')); const typed = box.firstChild;
+
+    // the moments, in seconds
+    const T = { type: .35, send: 2.7, // types from the first moment
+      work: 3.3, run: [3.9, 5.2, 6.5], check: [5.05, 6.35, 7.65], think: 8.1, say: 9.1, say2: 10.5,
+      hand: 11.7,                   // the chat moves aside
+      dot: 12.35, line: 12.45, card: 12.7, land: 13.08, // its dot opens, the line grows out of it, the budget comes to meet it, the second dot opens where they touch
+      lines: 13.35, move: 15.1,
+      back: 16.65, press: 18.15,    // back to the chat: approve
+      signal: 18.4, set: 19, rest: 19.9, end: 20.5 };
+
+    // spinners next to the three checks
+    const items = $$('li', work).map(li => {
+      const spin = make('span', 'spin', '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke-width="1.5"><circle cx="8" cy="8" r="6" stroke="#4a4a4e"/><path d="M8 2a6 6 0 0 1 6 6" stroke="#ff6336" stroke-linecap="round"/></svg>'); li.append(spin);
+      const path = $('.ck path', li); path.setAttribute('pathLength', 1); path.setAttribute('stroke-dasharray', '1 1.2');
+      return { li, spin, arc: $('path', spin), path, count: $('span', li) };
+    });
+    const tally = $('p span', work);
+    const words = $$('p', reply).map(p => { p.innerHTML = p.textContent.split(' ').map(w => `<span>${w}</span>`).join(' '); return $$('span', p); });
+    const wait = make('span', 'wait', '<i></i><i></i><i></i>'); words[0][0].parentNode.before(wait);
+
+    // the dial
+    const ticks = $$('.dial rect', card), GREY = rgb('#bfb8a6');
+    const full = ticks.map((_, i) => blend([222, 60, 8], [255, 112, 64], Math.min(i / 104, 1))), more = ticks.map((_, i) => blend([255, 104, 56], [255, 150, 104], unit((i - A) / 44)));
+    const dial = $('.dial', card), plus = $('p', dial), now = make('p', '', '<b>$130</b>a day'), set = make('p', 'set', '<svg viewBox="-13 -13 52 52" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13.5l5 5 9.500-11"/></svg>Set for next week'); plus.after(now, set);
+    now.setAttribute('aria-hidden', true);
+    const total = $('.top span', card), rows = $$('.row', card).map(r => ({ row: r, old: $('.old', r), fresh: $('.new', r), value: $('b', r) }));
+
+    let tall, aside = 0, size = '';
+    function fit() {
+      stage.classList.remove('live'); [stage, chat, card].forEach(e => { e.style.minHeight = e.style.height = ''; delete e._was?.height; });
+      rows.forEach(r => { text(r.value, r === rows[0] ? '$105' : '$25'); r.fresh.style.width = r.fresh.style.marginLeft = ''; delete r.fresh._was; r.w = r.fresh.offsetWidth; });
+      const end = chat.offsetHeight, foot = e => { let y = e.offsetHeight; for (; e !== chat; e = e.offsetParent) y += e.offsetTop; return y + 20 + 68; };
+      const ps = $$('p', reply), p1 = ps[0], p2 = ps[ps.length - 1];
+      tall = { chat: [137, foot(ask), foot(work), foot(p1), foot(p2), end].map(v => Math.min(v, end)) };
+      aside = innerWidth > 1140 ? (stage.clientWidth - chat.offsetWidth) / 2 - (chat.offsetLeft - stage.offsetLeft) : 0; // from its place to the middle
+      stage.style.minHeight = stage.offsetHeight + 'px'; stage.classList.add('live'); size = stage.clientWidth;
+    }
+    const steps = (t, values, times, length = .8) => times.reduce((v, at, i) => v + (values[i + 1] - values[i]) * ramp(t, at, length, soft), values[0]);
+    const rise = (e, p, y = 10) => style(e, { opacity: r2(p), transform: p === 1 ? 'none' : `translateY(${r2(y * (1 - p))}px)` });
+
+    function frame(t) {
+      const side = innerWidth > 1140, CHAT = .42, CARD = .55;
+      const over = ramp(t, T.hand + .5, .6, inOut), back2 = ramp(t, T.back - .1, .55, inOut), set2 = ramp(t, T.signal + .25, .5, inOut), all = ramp(t, T.rest, .6, inOut);
+      const chatLit = mix(1, CHAT, Math.max(0, over - back2 + set2 - all)), cardLit = mix(1, CARD, Math.max(0, back2 - set2));
+      const inn = ramp(t, 0, .7), slide = ramp(t, T.hand, 1, inOut), shown = ramp(t, T.card, .75);
+      style(chat, { opacity: r2(inn * chatLit), transform: inn === 1 && (slide === 1 || !aside) ? 'none' : `translate(${r2(aside * (1 - slide))}px,${r2(16 * (1 - inn))}px)`, height: r2(steps(t, tall.chat, [T.send, T.work, T.think, T.say2 - .2, T.back])) + 'px' });
+      style(card, { opacity: r2(shown * cardLit), transform: shown === 1 ? 'none' : side ? `translateX(${r2(34 * (1 - shown))}px)` : `translateY(${r2(24 * (1 - shown))}px)` });
+      const grow = ramp(t, T.line, .75, smooth), one = ramp(t, T.dot, .45, back), two = ramp(t, T.land, .45, back);
+      style(wire, { visibility: one ? 'visible' : 'hidden', transform: slide === 1 || !aside ? 'none' : `translateX(${r2(aside * (1 - slide))}px)`, backgroundSize: side ? `${r2(grow * 100)}% 100%` : `100% ${r2(grow * 100)}%` });
+      if (wire._one !== one) wire.style.setProperty('--one', wire._one = one); if (wire._two !== two) wire.style.setProperty('--two', wire._two = two);
+      if (wire._ring !== cardLit) wire.style.setProperty('--ring', `rgba(245,242,234,${wire._ring = cardLit})`);
+
+      // typed, then sent
+      const n = Math.floor(unit((t - T.type) / 1.9) * SAID.length), typing = t >= T.type && t < T.send;
+      text(typed, typing && n ? SAID.slice(0, n) : HINT); style(typed, { color: typing && n ? '#f7f5ef' : '', opacity: r2(t < T.send ? 1 : ramp(t, T.send, .4)) });
+      rise(ask, ramp(t, T.send + .05, .5), 22);
+
+      // the approval travels along the line
+      const going = t >= T.signal && t < T.signal + .6, go = going ? inOut((t - T.signal) / .6) : 0, path = going ? side ? wire.offsetWidth : wire.offsetHeight : 0;
+      style(signal, { opacity: going ? 1 : 0, [side ? 'left' : 'top']: r2(go * path - 4) + 'px' });
+
+      // the three checks
+      rise(work, ramp(t, T.work + .2, .5));
+      items.forEach((it, i) => {
+        const run = t >= T.run[i], ok = ramp(t, T.check[i], .35, inOut);
+        style(it.li, { color: run ? '' : '#77777b' }); style(it.count, { opacity: r2(ok) });
+        style(it.spin, { opacity: r2(1 - ok), transform: run ? `rotate(${Math.round((t - T.run[i]) * 400)}deg)` : 'none' }); style(it.arc, { opacity: run ? 1 : 0 });
+        style(it.path, { strokeDashoffset: 1 - ok, visibility: ok ? 'visible' : 'hidden' });
+      });
+      text(tally, T.check.filter(a => t >= a).length + ' of 3');
+
+      // the answer, word by word
+      style(reply, { opacity: r2(ramp(t, T.think + .15, .4)) });
+      style(wait, { opacity: r2(1 - ramp(t, T.say - .15, .15)), visibility: t < T.say ? 'visible' : 'hidden' });
+      [...wait.children].forEach((d, i) => style(d, { opacity: r2(.62 + .38 * Math.cos((t - T.think) * 6.3 - i * .95)) }));
+      words.forEach((list, k) => list.forEach((w, i) => style(w, { opacity: r2(ramp(t, [T.say, T.say2, T.say2 + words[1].length * .04][k] + i * .04, .3)) })));
+      const down = t >= T.press && t < T.press + .16;
+      rise(btns, ramp(t, T.back + .2, .5)); style(yes, { scale: down ? '.94' : '1', transition: 'scale .16s' }); text(yes, t >= T.press + .16 ? 'Approved' : 'Approve'); style(no, { opacity: r2(1 - ramp(t, T.press + .16, .3)) });
+
+      // the dial
+      const moved = ramp(t, T.move, .5, inOut);
+      style(total, { opacity: r2(ramp(t, T.move + .2, .4)) });
+      const face = (e, p) => style(e, { opacity: r2(p), transform: p === 1 ? 'none' : `scale(${r2(mix(.95, 1, p))})` });
+      face(now, ramp(t, T.lines - .2, .4) * (1 - ramp(t, T.move - .05, .25))); face(plus, ramp(t, T.move + .12, .4) * (1 - ramp(t, T.set - .05, .25))); face(set, ramp(t, T.set + .12, .4));
+      ticks.forEach((r, i) => {
+        const grown = ramp(t, T.lines + i * .006, .45, back), used = i < A ? 1 : 0, longer = i >= A && i < A + M ? ramp(t, T.move + .1 + (i - A) * .022, .4, back) : 0, rest = longer ? ramp(t, T.set + (i - A) * .01, .4) : 0;
+        let c = longer ? blend(blend(GREY, more[i], unit(longer)), full[i], rest) : blend(GREY, full[i], used);
+        const h = r2(Math.max(0, 34 * grown * (1 + .32 * longer * (1 - rest)))), fill = css(c);
+        if (r._h !== h) { r._h = h; r.setAttribute('height', h); r.setAttribute('y', r2(-121 - h / 2)); } if (r._c !== fill) { r._c = fill; r.setAttribute('fill', fill); }
+      });
+      const added = Math.round(M * unit((t - T.move - .1) / (M * .022)));
+      rows.forEach((r, i) => {
+        style(r.old, { color: css(blend([27, 27, 25], [141, 139, 131], moved)) });
+        style(r.fresh, { opacity: r2(moved), width: r2(r.w * moved) + 'px', marginLeft: r2(-10 * (1 - moved)) + 'px' }); text(r.value, '$' + (i ? 70 - added : 60 + added));
+      });
+    }
+    fit();
+    const p = player('goal', stage.parentNode, frame, {
+      start: .2, stop: .05, end: T.end, // the headline is on screen
+      // so nothing is missed: a few letters in, typing waits until the chat is on screen, and on a phone the budget (below the chat) waits too
+      wait: (t, step) => {
+        const at = [[T.type + .3, chat, .75], [T.hand, card, .45]].find(([at]) => t < at && t + step >= at); if (!at) return false;
+        const b = at[1].getBoundingClientRect(); return b.top + b.height * at[2] > innerHeight;
+      },
+      again: () => fit(),
+      finish() { stage.classList.remove('live'); stage.style.minHeight = ''; [chat, card].forEach(e => { e.style.height = ''; }); rows.forEach(r => { r.fresh.style.width = ''; }); },
+    });
+    const refit = () => { if (p.done) return; fit(); frame(p.t); };
+    new ResizeObserver(() => { if (stage.clientWidth !== size) refit(); }).observe(stage); document.fonts.ready.then(refit);
+  }
+
+  /* ---------- tools grid: icons near the mouse lean towards it, like a weak magnet. The boxes never move. ---------- */
+  {
+    const list = $('.apps ul'), icons = $$('li', list).map(li => ({ li, img: $('img', li), x: 0, y: 0, vx: 0, vy: 0 }));
+    let mouse = null, raf = 0, last = 0;
+    const fit = () => icons.forEach(i => { i.cx = i.li.offsetLeft - list.offsetLeft + i.li.offsetWidth / 2; i.cy = i.li.offsetTop - list.offsetTop + i.li.offsetHeight / 2; });
+    const move = now => {
+      const step = Math.min(.032, Math.max(.001, (now - last) / 1000)), { pull, reach } = PACE.icons; last = now; let busy = false;
+      for (const i of icons) {
+        let tx = 0, ty = 0;
+        if (mouse) { const dx = mouse.x - i.cx, dy = mouse.y - i.cy, far = (dx * dx + dy * dy) / (reach * reach); if (far < 1) { const f = pull * (1 - far) ** 2; tx = dx * f; ty = dy * f; } }
+        // a damped spring that never overshoots
+        const w = mouse ? 9 : 6; i.vx += (w * w * (tx - i.x) - 2 * w * i.vx) * step; i.vy += (w * w * (ty - i.y) - 2 * w * i.vy) * step; i.x += i.vx * step; i.y += i.vy * step;
+        if (Math.abs(tx - i.x) + Math.abs(ty - i.y) + Math.abs(i.vx) + Math.abs(i.vy) > .03) busy = true; else { i.x = tx; i.y = ty; i.vx = i.vy = 0; }
+        i.img.style.transform = i.x || i.y ? `translate3d(${i.x.toFixed(2)}px,${i.y.toFixed(2)}px,0)` : '';
+      }
+      raf = busy ? requestAnimationFrame(move) : 0;
+    };
+    const go = () => { if (!raf) { last = performance.now() - 16; raf = requestAnimationFrame(move); } };
+    const area = list.parentNode;
+    area.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; if (!mouse) fit(); const b = list.getBoundingClientRect(); mouse = { x: e.clientX - b.left, y: e.clientY - b.top }; go(); });
+    area.addEventListener('pointerleave', () => { if (mouse) { mouse = null; go(); } });
+  }
+
+  /* ---------- closing blocks: a row rises as soon as it is on screen, from the outside in, the logo last.
+     Only rows you can see: scroll fast and they all come at once, one after the other. ---------- */
+  {
+    const wall = $('.blocks'), all = [...wall.children].map(e => { const c = +e.style.getPropertyValue('--c'); return { e, row: +e.style.getPropertyValue('--r'), col: c > 9 ? 19 - c : c, logo: e.tagName === 'SPAN' }; });
+    wall.classList.add('live'); let shown = 0;
+    const check = () => {
+      const b = wall.parentNode.getBoundingClientRect();
+      if (b.top > innerHeight) { if (shown) { shown = 0; all.forEach(x => x.e.classList.remove('in')); } return; } // scrolled back up: ready to play again
+      const w = wall.getBoundingClientRect(), cell = all[0].e.offsetWidth, first = innerWidth <= 1140 ? 1 : 0, end = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+      const reach = end ? 9 : Math.floor((innerHeight - w.top) / cell - .3 + first); // the lowest row with a third of it on screen
+      if (reach <= shown) return;
+      for (const x of all) if (x.row > shown && x.row <= reach) { x.e.style.setProperty('--d', ((x.row - Math.max(1, shown + 1)) * .055 + x.col * .035 + (x.logo ? .06 : 0)).toFixed(2) + 's'); x.e.classList.add('in'); }
+      shown = reach;
+    };
+    let due = 0; const later = () => { due ||= requestAnimationFrame(() => { due = 0; check(); }); };
+    new IntersectionObserver(a => { if (a[a.length - 1].isIntersecting) { addEventListener('scroll', later, { passive: true }); addEventListener('resize', later); } else { removeEventListener('scroll', later); removeEventListener('resize', later); } later(); }).observe(wall.parentNode);
+  }
+
+  window.adneckMotion = players;
+})();

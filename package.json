@@ -1,0 +1,1 @@
+{ "name": "adneck-v6", "private": true, "scripts": { "start": "node server.js" } }
