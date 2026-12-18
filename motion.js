@@ -205,7 +205,7 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
     const pic = $('.talk'), INTRO = 3.2, LOOP = 10, STEPS = [0, 1.75, 5, 6.75], MOVE = 1, GAP = 16, GLIDE = 'cubic-bezier(.5,0,.15,1)', FADE = 'cubic-bezier(.4,0,.6,1)';
     pic.append(...[['q', 'And which one should I pause?'], ['a', 'Studio shot. 1 in 3 orders come back.']].map(([c, s]) => { const p = make('p', c); p.textContent = s; p.setAttribute('aria-hidden', true); return p; }));
     const all = $$('p', pic); pic.classList.add('live'); let runs = [], size = '', on = false;
-    const at = y => `translate3d(0,${y}px,0)`, now = () => runs[0]?.currentTime ?? 0;
+    const at = y => `translate3d(0,${y}px,0)`, now = () => runs[1]?.currentTime ?? 0; // the loop's clock (its delay is the intro)
     function fit() {
       const H = pic.clientHeight, h = all.map(p => p.offsetHeight), time = now(); size = pic.clientWidth + 'x' + H; runs.forEach(r => r.cancel());
       // the two places of a pair, centred and on whole pixels, so the text stays sharp
@@ -225,13 +225,15 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
       runs.forEach(r => { r.pause(); r.currentTime = time; if (on) r.play(); });
     }
     const p = players.talk = {
-      play() { if (on) return; on = true; runs.forEach(r => r.play()); }, pause() { on = false; runs.forEach(r => r.pause()); },
+      // built again each time it comes into view: phones can drop running animations (after a tab switch, for one), which left the messages piled at the top
+      play() { if (on) return; on = true; fit(); }, pause() { on = false; runs.forEach(r => r.pause()); },
       seek(t) { p.held = true; p.pause(); runs.forEach(r => { r.currentTime = t * 1000; }); }, get t() { return now() / 1000; }, get playing() { return on; },
     };
     fit();
     new IntersectionObserver(a => { if (p.held) return; const r = a[a.length - 1].intersectionRatio; if (r >= .45) p.play(); else if (r < .15) p.pause(); }, { threshold: [0, .1, .15, .2, .4, .45, .5] }).observe(pic);
     const refit = () => { if (pic.clientWidth + 'x' + pic.clientHeight !== size) fit(); };
     new ResizeObserver(refit).observe(pic); document.fonts.ready.then(fit);
+    addEventListener('pageshow', fit); document.addEventListener('visibilitychange', () => { if (!document.hidden) fit(); });
   }
 
   /* ---------- goal: one place to look at a time. The chat is alone in the middle until the answer is there, then it moves aside and
@@ -372,7 +374,8 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
     let mouse = null, raf = 0, last = 0, box = null;
     const soft = document.createElement('canvas'), sharp = document.createElement('canvas'), sc = soft.getContext('2d'), hc = sharp.getContext('2d'), lines = document.createElement('canvas');
     soft.className = 'soft'; sharp.className = 'sharp'; list.append(soft, sharp);
-    const LOW = 4, LIFE = .85, trail = []; // the colour layer is drawn at a quarter size: it is only light
+    const LOW = 4, LIFE = .85, KICK = .95, trail = [];
+    const burst = a => a < .12 ? 1 - (1 - a / .12) ** 4 : a < .17 ? 1 : a < .52 ? 1 - ((a - .17) / .35) ** 2.6 : -.1 * Math.sin(Math.PI * (a - .52) / .16) * Math.exp(-(a - .52) / .11); // the colour layer is drawn at a quarter size: it is only light
     // the colour of each logo, from its own pixels; one-colour logos give a neutral light
     const tint = i => {
       try {
@@ -404,10 +407,17 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
       for (const i of icons) {
         let tx = 0, ty = 0;
         if (mouse) { const dx = mouse.x - i.cx, dy = mouse.y - i.cy, far = (dx * dx + dy * dy) / (reach * reach); if (far < 1) { const f = pull * (1 - far) ** 2; tx = dx * f; ty = dy * f; } }
+        // clicks: a quick burst out, a short hold, then pulled home like a magnet (slow at first, faster as it gets close) with a small settle
+        let kx = 0, ky = 0;
+        if (i.kicks?.length) {
+          i.kicks = i.kicks.filter(k => now - k.at < KICK * 1000);
+          for (const k of i.kicks) { const e = burst((now - k.at) / 1000); kx += k.x * e; ky += k.y * e; }
+          const m = Math.hypot(kx, ky), cap = 42; if (m > cap) { kx *= cap / m; ky *= cap / m; } if (i.kicks.length) busy = true;
+        }
         // a damped spring that never overshoots
         const w = mouse ? 9 : 6; i.vx += (w * w * (tx - i.x) - 2 * w * i.vx) * step; i.vy += (w * w * (ty - i.y) - 2 * w * i.vy) * step; i.x += i.vx * step; i.y += i.vy * step;
         if (Math.abs(tx - i.x) + Math.abs(ty - i.y) + Math.abs(i.vx) + Math.abs(i.vy) > .03) busy = true; else { i.x = tx; i.y = ty; i.vx = i.vy = 0; }
-        i.img.style.transform = i.x || i.y ? `translate3d(${i.x.toFixed(2)}px,${i.y.toFixed(2)}px,0)` : '';
+        const px = i.x + kx, py = i.y + ky; i.img.style.transform = px || py ? `translate3d(${px.toFixed(2)}px,${py.toFixed(2)}px,0)` : '';
         // a box takes its logo's colour quickly while the mouse is in it, and lets it go slowly
         const inside = mouse && mouse.x >= i.l && mouse.x < i.l + i.w && mouse.y >= i.t && mouse.y < i.t + i.h;
         i.v = inside ? i.v + (1 - i.v) * Math.min(1, step * 12) : i.v * Math.exp(-step / .45); if (i.v < .004) i.v = 0; else busy = true;
@@ -431,19 +441,31 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
       if (!still.matches && (!p || Math.hypot(x - p.x, y - p.y) > 7)) trail.push({ x, y, at: performance.now() }); mouse = { x, y }; go();
     });
     area.addEventListener('pointerleave', () => { if (mouse) { mouse = null; go(); } });
+    // a click pushes the icons around it a little away; the same spring brings them back. Clicks add up, so it can be played with
+    area.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'mouse' || e.button || still.matches || e.target.closest('a')) return; fit(); const b = list.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, R = 300;
+      const at = performance.now();
+      for (const i of icons) {
+        if (!i.shown) continue; const dx = i.cx - x, dy = i.cy - y, d = Math.hypot(dx, dy); if (d >= R) continue;
+        const f = 32 * (1 - d / R) ** 1.5 / Math.max(d, 1); (i.kicks ||= []).push({ x: dx * f, y: dy * f, at });
+      }
+      if (!mouse) mouse = { x, y }; go();
+    });
     addEventListener('resize', () => { box = null; });
   }
 
   /* ---------- closing blocks: a row rises as soon as it is on screen, from the outside in, the logo last.
      Only rows you can see: scroll fast and they all come at once, one after the other. ---------- */
   {
-    const wall = $('.blocks'), all = [...wall.children].map(e => { const c = +e.style.getPropertyValue('--c'); return { e, row: +e.style.getPropertyValue('--r'), col: c > 9 ? 19 - c : c, logo: e.tagName === 'SPAN' }; });
+    const wall = $('.blocks'), all = [...wall.children].map(e => { const c = +e.style.getPropertyValue('--c'), pc = +e.style.getPropertyValue('--pc'), r = +e.style.getPropertyValue('--r'); return { e, r, c: c > 9 ? 19 - c : c, pc: 5 - Math.abs(pc - 5), logo: e.tagName === 'SPAN' }; });
     wall.classList.add('live'); let shown = 0;
     const check = () => {
       const b = wall.parentNode.getBoundingClientRect();
       if (b.top > innerHeight) { if (shown) { shown = 0; all.forEach(x => x.e.classList.remove('in')); } return; } // scrolled back up: ready to play again
-      const w = wall.getBoundingClientRect(), cell = all[0].e.offsetWidth, first = innerWidth <= 1140 ? 1 : 0, end = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
-      const reach = end ? 9 : Math.floor((innerHeight - w.top) / cell - .3 + first); // the lowest row with a third of it on screen
+      const w = wall.getBoundingClientRect(), cell = all[0].e.offsetWidth, first = innerWidth <= 1140 ? 1 : 0, end = innerHeight + scrollY >= document.documentElement.scrollHeight - 4, phone = innerWidth <= 640;
+      // on a phone the blocks frame the text, top and bottom: rows are counted from where they sit
+      for (const x of all) { x.row = phone ? Math.round(x.e.offsetTop / cell) + 1 : x.r; x.col = phone ? x.pc : x.c; }
+      const reach = end ? 99 : Math.floor((innerHeight - w.top) / cell - .3 + first); // the lowest row with a third of it on screen
       if (reach <= shown) return;
       for (const x of all) if (x.row > shown && x.row <= reach) { x.e.style.setProperty('--d', ((x.row - Math.max(1, shown + 1)) * .055 + x.col * .035 + (x.logo ? .06 : 0)).toFixed(2) + 's'); x.e.classList.add('in'); }
       shown = reach;

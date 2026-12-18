@@ -318,7 +318,7 @@ h1 { font: 400 68px/70px var(--serif); letter-spacing: -.025em; margin-block: -9
 .acc.live li > :not(i) { transition: opacity .5s; }
 .acc.live .off > :not(i) { opacity: .55; }
 .talk.live { display: block; }
-.talk.live p { position: absolute; right: 36px; top: 0; max-width: calc(100% - 40px); transform-origin: 100% 100%; will-change: transform, opacity; }
+.talk.live p { position: absolute; right: 36px; top: 0; max-width: calc(100% - 40px); opacity: 0; transform-origin: 100% 100%; will-change: transform, opacity; } /* hidden unless an animation shows it */
 .stage.live .chat, .stage.live .card { overflow: hidden; isolation: isolate; }
 .dim { position: absolute; z-index: 3; inset: 0; border-radius: inherit; background: var(--page); opacity: 0; pointer-events: none; }
 .stage.live .wire { background: linear-gradient(#f0622f, #f0622f) 0 0 / 0 100% no-repeat; } .stage.live .wire::before { transform: scale(var(--one, 0)); } .stage.live .wire::after { transform: scale(var(--two, 0)); box-shadow: 0 0 0 3px var(--ring, #f5f2ea); }
@@ -397,7 +397,7 @@ h1 { font: 400 68px/70px var(--serif); letter-spacing: -.025em; margin-block: -9
   .map { aspect-ratio: 1294 / 560; } .map > * { --b: 1.9; --v: calc(var(--u) * 2.02); } .w-dot { display: none; }
   .strip { grid-template-columns: repeat(3, 1fr); } .strip li { font-size: 15px; height: 64px; }
   .strip li:nth-child(3) { border-right: 0; } .strip li:nth-child(n+4), .strip p:last-child { border-top: 1px solid var(--line); } .strip p:last-child { display: grid; place-items: center; height: 64px; }
-  .pic { height: 230px; } .talk { padding-right: 20px; } .talk.live p { right: 20px; max-width: calc(100% - 28px); } .cap img { width: 56px; height: 56px; } .cap h3 { font-size: 18px; }
+  .pic { height: 230px; } .talk { padding-right: 20px; } .talk.live p { left: 0; right: 0; margin-inline: auto; max-width: calc(100% - 28px); transform-origin: 50% 100%; } /* phone: in the middle */ .cap img { width: 56px; height: 56px; } .cap h3 { font-size: 18px; }
   .askq .q { font-size: 15px; padding-inline: 14px; } .ask h2, .askq { margin-inline: 20px; } .deck .ic { width: 34px; height: 34px; border-radius: 10px; } .deck img { width: auto; height: 18px; }
   .tabs { grid-template-columns: 1fr 1fr; } .tabs button { font-size: 15px; } .tabs li { height: 60px; border-left: 0; } .tabs li:nth-child(2n) { border-left: 1px solid var(--line); } .tabs li:nth-child(3) { border-top: 1px solid var(--line); }
   .chat { height: auto; padding-bottom: 16px; } .chat header, .chat > .q { font-size: 15px; } .chat header { padding-inline: 16px; } .chat > .q, .work, .reply { margin-inline: 16px; } .chat > .q { margin-left: auto; width: fit-content; max-width: calc(100% - 32px); }
@@ -429,5 +429,20 @@ h1 { font: 400 68px/70px var(--serif); letter-spacing: -.025em; margin-block: -9
   .tabs button { flex-direction: column; gap: 5px; font-size: 13px; line-height: 16px; } .tabs i { width: 18px; height: 18px; -webkit-mask-size: 18px; mask-size: 18px; }
   .askq { gap: 8px; } .askq .q { font-size: 14px; padding-inline: 12px; white-space: nowrap; } .deck .ic { flex: none; width: 32px; height: 32px; } .deck .ic + .ic { margin-left: -10px; }
 }
-@media (max-width: 350px) { .fan { zoom: .9; } .q, .a { font-size: 14px; padding-inline: 11px; } .talk { padding-right: 12px; } .talk.live p { right: 12px; max-width: calc(100% - 20px); } .askq .q { font-size: 13px; padding-inline: 9px; } .cap p { font-size: 13px; } }
+@media (max-width: 350px) { .fan { zoom: .9; } .q, .a { font-size: 14px; padding-inline: 11px; } .talk { padding-right: 12px; } .talk.live p { max-width: calc(100% - 20px); } .askq .q { font-size: 13px; padding-inline: 9px; } .cap p { font-size: 13px; } }
 @media (max-width: 350px) { .ask h2 { font-size: 31px; line-height: 37px; } .box { padding-inline: 11px; } .dial { zoom: .76; } .askq { height: 60px; } .askq .q { flex: 0 1 auto; white-space: normal; } }
+/* phone closing: the blocks frame the call to action. A wall comes down from the top with the AIs in it, one rises from the bottom with the ad
+   platforms, each narrowing towards the text in steps; brightest on the faces that look at the button. 11 columns, the text in 11 or 12 rows. */
+@media (max-width: 640px) {
+  .end { --cell: calc(100cqw / 11); --n: 17; display: block; height: auto; } .end::before { top: 0; height: auto; }
+  .say { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; height: calc(var(--cell) * var(--n)); padding: calc(var(--cell) * 3) 16px; }
+  .say::before { display: block; left: 0; width: 100%; top: calc(var(--cell) * 3); height: calc(var(--cell) * (var(--n) - 6)); }
+  .blocks { position: absolute; inset: 0; height: auto; }
+  .blocks > * { --row: var(--pr, calc(var(--n) - 1 - var(--pb))); translate: none;
+    left: round(calc(var(--pc) * var(--cell)), 1px); width: calc(round(calc((var(--pc) + 1) * var(--cell)), 1px) - round(calc(var(--pc) * var(--cell)), 1px));
+    top: round(calc(var(--row) * var(--cell)), 1px); height: calc(round(calc((var(--row) + 1) * var(--cell)), 1px) - round(calc(var(--row) * var(--cell)), 1px)); }
+  .blocks > [style*="--pn"] { display: none; }
+  .blocks i { background: linear-gradient(var(--pg)); box-shadow: inset 0 1px 0 var(--ph), inset 1px 0 0 #ffffff12, inset -1px -1px 0 #0003, inset 0 -10px 16px -6px #0000001f; }
+  .blocks i[style*="--up"] { box-shadow: inset 0 -1px 0 var(--ph), inset 1px 0 0 #ffffff12, inset -1px 1px 0 #0003, inset 0 10px 16px -6px #0000001f; }
+}
+@media (max-width: 359px) { .end { --n: 18; } }
