@@ -6,7 +6,7 @@ const PACE = {
   hero: { every: 1.25, speed: 150 },   // a dot arrives every 1.25 s, speed in pixels per second
   fan: { every: 1.3, speed: 82 },
   glow: 1.7,                           // how long the light takes to go round the orange square
-  icons: { pull: .13, reach: 210 },    // tools grid: an icon leans at most about 8px, from at most 210px away
+  icons: { pull: .36, reach: 150 },    // tools grid: an icon leans up to about 15px towards the mouse, only from within 150px (the box under it and the nearest)
 };
 
 // Safari runs scripts before the stylesheets (fonts included) are in, and would measure an unstyled page: wait for them
