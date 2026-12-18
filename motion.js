@@ -360,13 +360,43 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
     new ResizeObserver(() => { if (stage.clientWidth !== size) refit(); }).observe(stage); document.fonts.ready.then(refit);
   }
 
-  /* ---------- tools grid: icons near the mouse lean towards it, like a weak magnet. The boxes never move. ---------- */
+  /* ---------- tools grid: icons near the mouse lean towards it, like a weak magnet. The boxes never move.
+     Each box the mouse passes takes a faint wash of its logo's own colour and lets it go slowly, and the grid lines
+     near the mouse light up a little, with a short trail behind. Only with a mouse: nothing changes on touch screens. ---------- */
   {
-    const list = $('.apps ul'), icons = $$('li', list).map(li => ({ li, img: $('img', li), x: 0, y: 0, vx: 0, vy: 0 }));
-    let mouse = null, raf = 0, last = 0;
-    const fit = () => icons.forEach(i => { i.cx = i.li.offsetLeft - list.offsetLeft + i.li.offsetWidth / 2; i.cy = i.li.offsetTop - list.offsetTop + i.li.offsetHeight / 2; });
+    const list = $('.apps ul'), area = list.parentNode, icons = $$('li', list).map(li => ({ li, img: $('img', li), x: 0, y: 0, vx: 0, vy: 0, v: 0 }));
+    let mouse = null, raf = 0, last = 0, box = null;
+    const soft = document.createElement('canvas'), sharp = document.createElement('canvas'), sc = soft.getContext('2d'), hc = sharp.getContext('2d'), lines = document.createElement('canvas');
+    soft.className = 'soft'; sharp.className = 'sharp'; list.append(soft, sharp);
+    const LOW = 4, LIFE = .85, trail = []; // the colour layer is drawn at a quarter size: it is only light
+    // the colour of each logo, from its own pixels; one-colour logos give a neutral light
+    const tint = i => {
+      try {
+        const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = c.height = 24; g.drawImage(i.img, 0, 0, 24, 24);
+        const d = g.getImageData(0, 0, 24, 24).data; let r = 0, gg = 0, b = 0, w = 0;
+        for (let k = 0; k < d.length; k += 4) { const hi = Math.max(d[k], d[k + 1], d[k + 2]), lo = Math.min(d[k], d[k + 1], d[k + 2]), q = d[k + 3] / 255 * (hi - lo) / 255; r += d[k] * q; gg += d[k + 1] * q; b += d[k + 2] * q; w += q; }
+        i.rgb = w > 4 ? [r / w, gg / w, b / w].map(Math.round) : [235, 233, 228];
+      } catch { i.rgb = [235, 233, 228]; }
+    };
+    const fit = () => {
+      const b = list.getBoundingClientRect(), W = Math.round(b.width), H = Math.round(b.height), k = Math.min(2, devicePixelRatio);
+      for (const i of icons) { const r = i.li.getBoundingClientRect(); Object.assign(i, { l: r.left - b.left, t: r.top - b.top, w: r.width, h: r.height, cx: r.left - b.left + r.width / 2, cy: r.top - b.top + r.height / 2, shown: r.width > 0 }); if (!i.rgb && i.img.complete) tint(i); }
+      if (box && box.W === W && box.H === H) return; box = { W, H, k };
+      soft.width = Math.ceil(W / LOW); soft.height = Math.ceil(H / LOW); sharp.width = lines.width = W * k; sharp.height = lines.height = H * k;
+      for (const c of [soft, sharp]) { c.style.width = W + 'px'; c.style.height = H + 'px'; }
+      const g = lines.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.fillStyle = '#8d8d93'; // the grid lines, lighter, to be shown only near the mouse
+      for (const i of icons) { if (!i.shown) continue; const s = getComputedStyle(i.li); if (parseFloat(s.borderRightWidth)) g.fillRect(i.l + i.w - 1, i.t, 1, i.h); if (parseFloat(s.borderBottomWidth)) g.fillRect(i.l, i.t + i.h - 1, i.w, 1); }
+    };
+    // light at the mouse and along the trail behind it, fading with age
+    const light = (g, radius, strength, now) => {
+      const spots = trail.map(p => [p.x, p.y, 1 - (now - p.at) / 1000 / LIFE]); if (mouse) spots.push([mouse.x, mouse.y, 1]);
+      for (const [x, y, life] of spots) {
+        if (life <= 0) continue; const a = strength * life * life, r = radius * (.7 + .3 * life), gr = g.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, `rgb(255 255 255 / ${a})`); gr.addColorStop(1, 'rgb(255 255 255 / 0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+    };
     const move = now => {
-      const step = Math.min(.032, Math.max(.001, (now - last) / 1000)), { pull, reach } = PACE.icons; last = now; let busy = false;
+      const step = Math.min(.032, Math.max(.001, (now - last) / 1000)), { pull, reach } = PACE.icons; last = now; let busy = !!mouse;
       for (const i of icons) {
         let tx = 0, ty = 0;
         if (mouse) { const dx = mouse.x - i.cx, dy = mouse.y - i.cy, far = (dx * dx + dy * dy) / (reach * reach); if (far < 1) { const f = pull * (1 - far) ** 2; tx = dx * f; ty = dy * f; } }
@@ -374,13 +404,30 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
         const w = mouse ? 9 : 6; i.vx += (w * w * (tx - i.x) - 2 * w * i.vx) * step; i.vy += (w * w * (ty - i.y) - 2 * w * i.vy) * step; i.x += i.vx * step; i.y += i.vy * step;
         if (Math.abs(tx - i.x) + Math.abs(ty - i.y) + Math.abs(i.vx) + Math.abs(i.vy) > .03) busy = true; else { i.x = tx; i.y = ty; i.vx = i.vy = 0; }
         i.img.style.transform = i.x || i.y ? `translate3d(${i.x.toFixed(2)}px,${i.y.toFixed(2)}px,0)` : '';
+        // a box takes its logo's colour quickly while the mouse is in it, and lets it go slowly
+        const inside = mouse && mouse.x >= i.l && mouse.x < i.l + i.w && mouse.y >= i.t && mouse.y < i.t + i.h;
+        i.v = inside ? i.v + (1 - i.v) * Math.min(1, step * 12) : i.v * Math.exp(-step / .45); if (i.v < .004) i.v = 0; else busy = true;
+      }
+      while (trail.length && now - trail[0].at > LIFE * 1000) trail.shift(); if (trail.length) busy = true;
+      if (box) {
+        const { k } = box; sc.clearRect(0, 0, soft.width, soft.height); hc.setTransform(1, 0, 0, 1, 0, 0); hc.clearRect(0, 0, sharp.width, sharp.height);
+        for (const i of icons) if (i.v && i.rgb && i.shown) {
+          const x = i.cx / LOW, y = i.cy / LOW, gr = sc.createRadialGradient(x, y, 0, x, y, Math.max(i.w, i.h) * .75 / LOW);
+          gr.addColorStop(0, `rgb(${i.rgb.join(' ')} / ${.15 * i.v})`); gr.addColorStop(1, `rgb(${i.rgb.join(' ')} / ${.04 * i.v})`); sc.fillStyle = gr; sc.fillRect(i.l / LOW, i.t / LOW, i.w / LOW, i.h / LOW);
+        }
+        // the lit lines: light first, then only where the lines are
+        hc.setTransform(k, 0, 0, k, 0, 0); light(hc, 170, .6, now); hc.setTransform(1, 0, 0, 1, 0, 0);
+        hc.globalCompositeOperation = 'source-in'; hc.drawImage(lines, 0, 0); hc.globalCompositeOperation = 'source-over';
       }
       raf = busy ? requestAnimationFrame(move) : 0;
     };
     const go = () => { if (!raf) { last = performance.now() - 16; raf = requestAnimationFrame(move); } };
-    const area = list.parentNode;
-    area.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; if (!mouse) fit(); const b = list.getBoundingClientRect(); mouse = { x: e.clientX - b.left, y: e.clientY - b.top }; go(); });
+    area.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse') return; if (!mouse) fit(); const b = list.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, p = trail[trail.length - 1];
+      if (!still.matches && (!p || Math.hypot(x - p.x, y - p.y) > 7)) trail.push({ x, y, at: performance.now() }); mouse = { x, y }; go();
+    });
     area.addEventListener('pointerleave', () => { if (mouse) { mouse = null; go(); } });
+    addEventListener('resize', () => { box = null; });
   }
 
   /* ---------- closing blocks: a row rises as soon as it is on screen, from the outside in, the logo last.

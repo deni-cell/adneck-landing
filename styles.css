@@ -224,6 +224,7 @@ h1 { font: 400 68px/70px var(--serif); letter-spacing: -.025em; margin-block: -9
 .apps li { grid-area: var(--r) / var(--c); display: grid; place-items: center; border: solid var(--line2); border-width: 0 1px 1px 0; }
 .apps .last-c { border-right: 0; } .apps .last-r { border-bottom: 0; } /* the section lines are already there */
 .apps li img { object-fit: contain; }
+.apps ul { position: relative; isolation: isolate; } .apps .soft, .apps .sharp { position: absolute; left: 0; top: 0; pointer-events: none; } .apps .soft { z-index: -1; } .apps .sharp { z-index: 1; }
 .one { position: absolute; z-index: 1; left: 387px; top: 128px; width: 520px; height: 389px; padding-top: 80px; text-align: center; background: var(--page); box-shadow: inset 0 0 0 1px #39393d, var(--raised); }
 .one h2 { font-size: 40px; line-height: 42px; letter-spacing: -.026em; }
 .one p { margin: 24px 0 38px; line-height: 22px; letter-spacing: -.01em; color: var(--sub); }
