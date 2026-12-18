@@ -284,6 +284,9 @@ h1 { font: 400 68px/70px var(--serif); letter-spacing: -.025em; margin-block: -9
 .blocks i { background: linear-gradient(var(--g)); box-shadow: inset 0 1px 0 var(--h), inset 1px 0 0 #ffffff12, inset -1px -1px 0 #0003, inset 0 -10px 16px -6px #0000001f; }
 .blocks i::after { content: ""; position: absolute; inset: 0; mix-blend-mode: multiply; opacity: .4; background: var(--grain) calc(var(--c) * -65px) calc(var(--r) * -65px); }
 .blocks span { display: grid; place-items: center; background: linear-gradient(#fff, #ece9e3); box-shadow: inset 0 -3px 4px -1px #8a827459, inset 0 1px 0 #fff; }
+/* closing grid under the mouse: --hl from 0 to 1 on the orange blocks, the outlined cells are drawn on .gridlight */
+.end .gridlight { position: absolute; left: 0; top: 0; pointer-events: none; }
+.blocks i::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: #ff6a36; mix-blend-mode: screen; opacity: calc(var(--hl, 0) * .4); }
 .blocks img { width: calc(var(--z) / 64.7 * var(--cell)); height: calc(var(--z) / 64.7 * var(--cell)); object-fit: contain; max-width: none; }
 
 /* 11 Footer */
