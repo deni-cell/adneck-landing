@@ -242,8 +242,12 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
     const SAID = ask.textContent, HINT = box.textContent, N = 130, A = 60, M = 45;
     box.replaceChildren(make('span')); const typed = box.firstChild;
 
-    // the moments, in seconds
-    const T = { type: .35, send: 2.7, // types from the first moment
+    // the moments, in seconds. On a phone nothing plays by itself: the chat is already answered when it comes into view,
+    // and only Approve moves anything: the page goes down to the budget, the approval travels along the line and the dial plays.
+    const PHONE = innerWidth <= 860;
+    const T = PHONE ? { show: -1, type: -10, send: -9.5, work: -9, run: [-9, -9, -9], check: [-8.9, -8.9, -8.9], think: -8.5, say: -8.3, say2: -8.2,
+      hand: -6, dot: -5.5, line: -5.5, card: -5.5, land: -5.5, lines: -5, back: -2, press: .3,
+      signal: 1.05, move: 1.75, set: 3.3, rest: 4.1, end: 4.7 } : { show: 0, type: .35, send: 2.7, // types from the first moment
       work: 3.3, run: [3.9, 5.2, 6.5], check: [5.05, 6.35, 7.65], think: 8.1, say: 9.1, say2: 10.5,
       hand: 11.7,                   // the chat moves aside
       dot: 12.35, line: 12.45, card: 12.7, land: 13.08, // its dot opens, the line grows out of it, the budget comes to meet it, the second dot opens where they touch
@@ -288,8 +292,8 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
     function frame(t) {
       const side = innerWidth > 1140, CHAT = .42, CARD = .55;
       const over = ramp(t, T.hand + .5, .6, inOut), back2 = ramp(t, T.back - .1, .55, inOut), set2 = ramp(t, T.signal + .25, .5, inOut), all = ramp(t, T.rest, .6, inOut);
-      const chatLit = mix(1, CHAT, Math.max(0, over - back2 + set2 - all)), cardLit = mix(1, CARD, Math.max(0, back2 - set2));
-      const inn = ramp(t, 0, .7), slide = ramp(t, T.hand, 1, inOut), shown = ramp(t, T.card, .75);
+      const chatLit = PHONE ? 1 : mix(1, CHAT, Math.max(0, over - back2 + set2 - all)), cardLit = PHONE ? 1 : mix(1, CARD, Math.max(0, back2 - set2));
+      const inn = ramp(t, T.show, .7), slide = ramp(t, T.hand, 1, inOut), shown = ramp(t, T.card, .75);
       style(chatDim, { opacity: r2(1 - chatLit) }); style(cardDim, { opacity: r2(1 - cardLit) });
       style(chat, { opacity: r2(inn), transform: inn === 1 && (slide === 1 || !aside) ? 'none' : `translate(${r2(aside * (1 - slide))}px,${r2(16 * (1 - inn))}px)`, height: r2(steps(t, tall.chat, [T.send, T.work, T.think, T.say2 - .2, T.back])) + 'px' });
       style(card, { opacity: r2(shown), transform: shown === 1 ? 'none' : side ? `translateX(${r2(34 * (1 - shown))}px)` : `translateY(${r2(24 * (1 - shown))}px)` });
@@ -355,7 +359,7 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
       again: () => { approved = false; fit(); },
       finish() { stage.classList.remove('live'); stage.style.minHeight = ''; [chat, card].forEach(e => { e.style.height = ''; }); rows.forEach(r => { r.fresh.style.width = ''; }); },
     });
-    yes.addEventListener('click', () => { approved = true; p.t = Math.max(p.t, T.press - .001); });
+    yes.addEventListener('click', () => { approved = true; p.t = Math.max(p.t, T.press - .001); if (PHONE) card.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
     const refit = () => { if (p.done) return; fit(); frame(p.t); };
     new ResizeObserver(() => { if (stage.clientWidth !== size) refit(); }).observe(stage); document.fonts.ready.then(refit);
   }

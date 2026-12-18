@@ -139,91 +139,41 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
     tl.fade(d.axis('7 weeks ago', pad, low(H)), .15); tl.fade(d.axis('Today', W - pad, low(H), 'r'), sweep - .35);
   }
 
-  /* ---------- 3 New ads: the same ad lands in Instagram, YouTube and TikTok ---------- */
-  const G1 = '#29292c', G2 = '#343438', G3 = '#85858b', IK = '#b9b9bd';
-  const bar = (x, y, w, h = 5, c = G2) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="${c}"/>`;
-  const cir = (x, y, r, c = G2) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
-  const ico = (d, x, y, k = 1, c = IK, f = 'none') => `<path transform="translate(${x} ${y}) scale(${k})" d="${d}" stroke="${c}" stroke-width="${r1(1.5 / k)}" stroke-linecap="round" stroke-linejoin="round" fill="${f}"/>`;
-  const HEART = 'M0 6C-9 0 -7 -7 -3.5 -7C-1.5 -7 0 -5 0 -4C0 -5 1.5 -7 3.5 -7C7 -7 9 0 0 6Z', BUB = 'M-6.5 5.5L-5.3 2.2A6.5 6.5 0 1 1 -2.5 4.9Z', SEND = 'M-7 -5.5H7L0 6.5L-2 -0.5ZM-2 -0.5L7 -5.5', SAVE = 'M-5 -7H5V7L0 2.5L-5 7Z', SHARE = 'M1 -6L8 0L1 6V2.5C-4 2.5 -6 4 -8 6.5C-7.5 1 -4 -2.5 1 -2.5Z', HOME = 'M-6.5 -0.5L0 -6.5L6.5 -0.5V6.5H-6.5Z', FIND = 'M3.5 3.5L7 7M4.5 -0.5A5 5 0 1 1 -5.5 -0.5A5 5 0 1 1 4.5 -0.5';
-  const frame = (w, h, r, id) => `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="${h}" gradientUnits="userSpaceOnUse"><stop stop-color="#202022"/><stop offset="1" stop-color="#19191b"/></linearGradient></defs><rect width="${w}" height="${h}" rx="${r}" fill="url(#${id})"/><rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" rx="${r - .5}" stroke="#3d3d41"/>`;
-  const wash = (id, shape) => `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="368" gradientUnits="userSpaceOnUse"><stop stop-color="${ORANGE}" stop-opacity=".05"/><stop offset="1" stop-color="${ORANGE}" stop-opacity=".17"/></linearGradient></defs>${shape.replace('FILL', `url(#${id})`)}`;
-
-  function clock(d, X, Y, r) {
-    const at = (a, q) => { a *= Math.PI / 180; return r1(X + q * Math.sin(a)) + ' ' + r1(Y - q * Math.cos(a)); };
-    const tick = (a, lit) => `<path d="M${at(a, r)}L${at(a, r * (a % 30 ? .92 : .86))}" stroke="${lit ? ORANGE : '#5b5b61'}" stroke-width="${lit ? 2.2 : 1.4}" stroke-linecap="round"${lit ? ` data-a="${a}"` : ''}/>`;
-    let grey = '', lit = ''; for (let a = 0; a < 360; a += 6) { grey += tick(a); if (a >= 150 && a <= 240) lit += tick(a, 1); }
-    const e = d.svg(`${grey}<path class="wedge" fill="${ORANGE}" fill-opacity=".16"/>${lit}<path d="M${X} ${Y}V${r1(Y - r * .62)}" stroke="#8d8d91" stroke-width="1.8" stroke-linecap="round"/><path class="hand" stroke="${ORANGE}" stroke-width="2.2" stroke-linecap="round"/>${cir(X, Y, 4.5, DOT)}`);
-    const wedge = e.querySelector('.wedge'), hand = e.querySelector('.hand'), ticks = [...e.querySelectorAll('[data-a]')];
-    e.turn = a => {
-      hand.setAttribute('d', `M${X} ${Y}L${at(a, r * .5)}`);
-      wedge.setAttribute('d', a > 150.5 ? `M${X} ${Y}L${at(150, r * .8)}A${r1(r * .8)} ${r1(r * .8)} 0 0 1 ${at(a, r * .8)}Z` : '');
-      ticks.forEach(k => { k.style.opacity = unit((a - k.dataset.a + 3) / 3); });
-    };
-    return e;
+  /* ---------- 3 New ads: your new ad against your competitor's over a week. Theirs starts ahead and wears out, yours passes it and ends with twice the bookings ---------- */
+  // a smooth line through points given as [share of the width, height from the floor (0) to the top (1)]
+  const smooth = (pts, X, Y) => {
+    const p = pts.map(([a, b]) => [X(a), Y(b)]); let s = `M${r1(p[0][0])} ${r1(p[0][1])}`;
+    for (let i = 0; i < p.length - 1; i++) { const a = p[i - 1] || p[i], b = p[i], c = p[i + 1], e = p[i + 2] || c; s += `C${r1(b[0] + (c[0] - a[0]) / 6)} ${r1(b[1] + (c[1] - a[1]) / 6)} ${r1(c[0] - (e[0] - b[0]) / 6)} ${r1(c[1] - (e[1] - b[1]) / 6)} ${r1(c[0])} ${r1(c[1])}`; }
+    return s;
+  };
+  // where a line is at x, read off the drawn path
+  const yAt = (path, x) => { const pts = along(path); let i = 1; while (i < pts.length - 1 && pts[i][0] < x) i++; const [ax, ay] = pts[i - 1], [bx, by] = pts[i]; return mix(ay, by, unit((x - ax) / (bx - ax || 1))); };
+  // a dot on the line, a stem to a logo tile, and two lines of words beside the tile (to the left when there is no room on the right)
+  function callout(d, W, x, y, ty, logo, a, b) {
+    const out = [d.dot(x, y), ty > y ? d.stem(x, y + 8, ty) : d.stem(x, ty + 46, y - 8), d.tile(logo, x - 23, ty)];
+    let words = d.pair(a, b, x + 37, ty + 1);
+    if (x + 37 + words.offsetWidth > W - 12 && x - 37 - words.offsetWidth > 12) { words.remove(); words = d.pair(a, b, x - 37, ty + 1, 'r'); }
+    return [...out, words];
   }
 
-  function instagram(d, w, h) {
-    let g = frame(w, h, 26, 'igf') + bar(w / 2 - 22, 9, 44, 5, G2) + ico(HEART, w - 44, 33, .85) + ico(SEND, w - 20, 33, .8);
-    for (let i = 0; i < 5; i++) g += `<g clip-path="url(#igc)"><circle cx="${25 + i * 42}" cy="68" r="15.5" stroke="${i ? '#6a6a70' : G2}" stroke-width="1.6"/>${cir(25 + i * 42, 68, 12, G1)}</g>`;
-    g += cir(21, 104, 8, G2) + bar(35, 97, 52, 5, G3) + [0, 1, 2].map(i => cir(w - 22 + i * 5, 104, 1.4, IK)).join('') + `<rect x="1" y="120" width="${w - 2}" height="188" fill="#191818"/>`;
-    g += ico(HEART, 21, 325, .95) + ico(BUB, 45, 325, .95) + ico(SEND, 69, 325, .85) + ico(SAVE, w - 20, 325, .85) + bar(14, 341, 96) + bar(14, 351, 60, 5, G1);
-    const y = h - 14, m = w / 2; g += `<path d="M1 ${h - 28}H${w - 1}" stroke="#2c2c2f"/>` + ico(HOME, 28, y, .72) + ico(FIND, 64, y, .72) + `<rect x="${m - 5.5}" y="${y - 5.5}" width="11" height="11" rx="3" stroke="${IK}" stroke-width="1.4"/>` + ico('M0 -2.5V2.5M-2.5 0H2.5', m, y) + `<rect x="${w - 69.5}" y="${y - 5.5}" width="11" height="11" rx="3" stroke="${IK}" stroke-width="1.4"/><path d="M${w - 65.5} ${y - 2.5}v5l4 -2.5z" fill="${IK}"/>` + cir(w - 28, y, 5.5, G3);
-    d.svg(`<defs><clipPath id="igc"><rect x="1" width="${w - 2}" height="${h}"/></clipPath></defs>${g}`);
-    d.logo('instagram', 14, 25); d.text('Sponsored', 35, 104, { s: 9, lh: 12, f: 'r', ls: -.5, c: SUB });
-    const tint = d.svg(wash('igw', `<rect x="1" y="120" width="${w - 2}" height="188" fill="FILL"/>`));
-    return { tint, clock: clock(d, w / 2, 238, 56), head: d.big('Open till 8', w / 2, 134, 28, { a: 'c', lh: 32 }) };
-  }
-  function youtube(d, w, h) {
-    const px = 16, py = 56, pw = 428, ph = 241, b = py + ph;
-    let g = frame(w, h, 18, 'ytf') + `<path d="M1 42H${w - 1}" stroke="#2a2a2d"/>` + [0, 1, 2].map(i => `<path d="M18 ${17 + i * 4.5}h13" stroke="${IK}" stroke-width="1.4" stroke-linecap="round"/>`).join('');
-    g += `<rect x="202.5" y="10.5" width="240" height="21" rx="10.5" stroke="#38383c"/><path d="M410 11V31" stroke="#38383c"/>` + ico(FIND, 426, 21, .62) + cir(w - 26, 21, 9, G2) + `<rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="10" fill="#191818"/>`;
-    g += bar(px, b + 14, 236, 8, G3) + cir(px + 14, b + 50, 14, G2) + bar(px + 38, b + 42, 92, 6) + bar(px + 38, b + 54, 58, 5, G1) + `<rect x="${px + 150}" y="${b + 38}" width="74" height="24" rx="12" fill="#e9e7e1"/><rect x="${px + pw - 154}" y="${b + 38}" width="72" height="24" rx="12" fill="${G1}"/><rect x="${px + pw - 74}" y="${b + 38}" width="74" height="24" rx="12" fill="${G1}"/>` + ico('M-5 0V6H-2V0ZM-2 0L1 -6C3 -6 3 -4 2 -1H6L5 6H-2', px + pw - 134, b + 50, .8) + bar(px + pw - 116, b + 47.5, 22, 5, G3) + ico(SHARE, px + pw - 54, b + 50, .75) + bar(px + pw - 38, b + 47.5, 24, 5, G3);
-    const sx = px + pw + 18, sw = w - 16 - pw - 34; for (let i = 0; i < 5; i++) { const q = py + i * 64; g += `<rect x="${sx}" y="${q}" width="84" height="50" rx="6" fill="${G1}"/><rect x="${sx + 62}" y="${q + 37}" width="17" height="8" rx="2" fill="#131314"/>` + bar(sx + 94, q + 6, sw - 94, 5) + bar(sx + 94, q + 17, sw - 114, 5) + bar(sx + 94, q + 31, 34, 4, G1); }
-    d.svg(g);
-    const tint = d.svg(wash('ytw', `<rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="10" fill="FILL"/>`));
-    const line = b - 10, over = d.svg(`<rect x="${px + pw - 72}" y="${b - 50}" width="72" height="28" fill="#0c0c0d" fill-opacity=".75"/>` + ico('M-4 -4.5L2 0L-4 4.5ZM4.5 -4.5V4.5', px + pw - 17, b - 36, .8, '#fff', '#fff') + `<path d="M${px + 12} ${line}H${px + pw - 12}" stroke="#fff" stroke-opacity=".22" stroke-width="3" stroke-linecap="round"/><path class="seen" stroke="${ORANGE}" stroke-width="3" stroke-linecap="round"/><circle class="knob" cy="${line}" r="5" fill="${DOT}"/>`);
-    d.logo('youtube', 42, 13); d.text('YouTube', 63, 12, { s: 13, lh: 18, ls: -3 });
-    d.text('Skip', px + pw - 59, b - 43, { s: 12, lh: 14, ls: -.5, c: '#fff' }); d.text('Sponsored', px + 14, py + 12, { s: 11, lh: 14, ls: -.5, c: '#d8d7d3' }); d.text('Subscribe', px + 187, b + 43, { s: 10.5, lh: 14, ls: -.5, c: '#1b1b19', a: 'c' });
-    const seen = over.querySelector('.seen'), knob = over.querySelector('.knob');
-    return { tint, clock: clock(d, px + pw - 120, py + 112, 80), head: d.big('Open<br>till 8', px + 34, py + 58, 46, { lh: 50 }), play: p => { seen.setAttribute('d', `M${px + 12} ${line}h${r1(p * 226) || .1}`); knob.setAttribute('cx', px + 12 + p * 226); } };
-  }
-  function tiktok(d, w, h) {
-    const nb = h - 38, m = w / 2, shape = `<path d="M1 ${nb}V26A25 25 0 0 1 26 1H${w - 26}A25 25 0 0 1 ${w - 1} 26V${nb}Z" fill="FILL"/>`;
-    d.svg(frame(w, h, 26, 'ttf') + shape.replace('FILL', '#191818'));
-    const tint = d.svg(wash('ttw', shape)), rx = w - 21, ry = 186, ny = h - 20;
-    let g = bar(m - 22, 9, 44, 5, G2) + `<path d="M${m + 17} 43h18" stroke="#fff" stroke-width="2" stroke-linecap="round"/>` + ico(FIND, w - 18, 31, .72, '#fff');
-    g += `<circle cx="${rx}" cy="${ry}" r="12" fill="${G3}" stroke="#fff" stroke-width="1.4"/>` + cir(rx, ry + 12, 5.5, '#fe2c55') + ico('M0 -2V2M-2 0H2', rx, ry + 12, 1, '#fff') + ico(HEART, rx, ry + 41, 1.1, '#fff', '#fff') + ico(BUB, rx, ry + 70, 1.05, '#fff', '#fff') + ico(SAVE, rx, ry + 98, .95, '#fff', '#fff') + ico(SHARE, rx, ry + 125, .95, '#fff', '#fff');
-    g += bar(14, nb - 62, 64, 6, '#e3e2df') + bar(14, nb - 50, 104, 5, '#8d8d91') + `<rect x="14" y="${nb - 36}" width="132" height="24" rx="5" fill="#fff" fill-opacity=".16"/>`;
-    g += ico(HOME, 25, ny, .78, '#fff', '#fff') + ico('M-3 -1.5A2.5 2.5 0 1 0 -3 -1.6M-7 6C-7 1 1 1 1 6M4 -1A2 2 0 1 0 4 -1.1M3 2C6 1 8 3 8 6', 60, ny, .8) + `<rect x="${m - 17}" y="${ny - 9}" width="28" height="18" rx="5" fill="#25f4ee"/><rect x="${m - 11}" y="${ny - 9}" width="28" height="18" rx="5" fill="#fe2c55"/><rect x="${m - 14}" y="${ny - 9}" width="28" height="18" rx="5" fill="#fff"/>` + ico('M0 -4V4M-4 0H4', m, ny, 1, '#131314') + ico('M-7 -6H7V4H2L0 7L-2 4H-7Z', w - 60, ny, .8) + ico('M0 -1A3 3 0 1 0 0 -7A3 3 0 1 0 0 -1M-6 6.5C-6 1 6 1 6 6.5', w - 25, ny, .8);
-    d.svg(g); d.logo('note', 12, 23);
-    d.text('Following', m - 24, 24, { a: 'c', s: 11, lh: 14, ls: -.5, c: '#b7b7b9' }); d.text('For You', m + 26, 24, { a: 'c', s: 11, lh: 14, ls: -.5, c: '#fff' }); d.text('Book a visit', 80, nb - 31, { a: 'c', s: 10.5, lh: 14, ls: -.5, c: '#fff' });
-    return { tint, clock: clock(d, 84, 184, 56), head: d.big('Open till 8', m, 62, 33, { a: 'c', lh: 38 }) };
-  }
-  function ads(tl, d, W, H) {
-    const pw = 198, yw = 644, h = 396; let put;
-    if (H < 400) { // phone: Instagram and TikTok side by side
-      const k = Math.min((H - 20) / h, (W - 40 - 12) / 2 / pw), x = (W - 2 * pw * k - 12) / 2, y = (H - h * k) / 2 - 2;
-      put = [[instagram, x, y, pw, k], [tiktok, x + pw * k + 12, y, pw, k]];
-    } else if (W < 600) { // narrow: YouTube on top, the two phones under it
-      const c = Math.min(W - 40, 318), x = (W - c) / 2, ky = c / yw, kp = (c - 14) / 2 / pw, y = Math.max(16, (H - h * ky - h * kp - 18) / 2 - 6), low = y + h * ky + 18;
-      put = [[instagram, x, low, pw, kp], [youtube, x, y, yw, ky], [tiktok, x + c - pw * kp, low, pw, kp]];
-    } else {
-      const k = W < 860 ? (W - 40) / 1096 : Math.min(1, W / 1294), y = (H - h * k) / 2, edge = W < 860 ? 20 : 47 * k, right = W - edge - pw * k;
-      put = [[instagram, edge, y, pw, k], [youtube, (edge + pw * k + right - yw * k) / 2, y, yw, k], [tiktok, right, y, pw, k]];
-    }
-    put.forEach(([make, x, y, w, k], i) => {
-      const box = d.put(el('', `left:${x}px;top:${y}px;width:${w}px;height:${h}px;scale:${k};transform-origin:0 0`)), inner = el('', 'inset:0'); box.append(inner);
-      const a = make(pen(inner, w, h), w, h), s = i * .12;
-      tl.rise(inner, s, 26, 0, .7);
-      tl.fade(a.clock, .55 + s, .4); tl.add(.65 + s, 1.25, p => a.clock.turn(p * 240), E.inOut);
-      tl.fade(a.tint, 1 + s, .7); tl.rise(a.head, 1.55 + s, 12, 0, .6);
-      if (a.play) tl.add(1.7, TIME.tab - 1.7, a.play, E.line);
-      // the line comes in as the playing bar of the video, runs back to its start and then plays. Without a video it is the lower edge of the ad and fades.
-      const bar = !!a.play; if (!bar && (i || put.length === 3)) return;
-      const x0 = x + (bar ? 28 : 1) * k, y0 = y + (bar ? 287 : 308) * k, full = (bar ? 404 : w - 2) * k;
-      const long = t => bar ? t < 1.7 ? full * (1 - E.inOut(unit((t - 1.1) / .6))) : 226 * k * unit((t - 1.7) / (TIME.tab - 1.7)) : full;
-      ink(tl, t => spread([[x0, y0], [x0 + Math.max(.1, long(t)), y0]], () => bar ? 1 : 1 - unit((t - 1.1) / .5)), q => .4 + .5 * q, { over: 1.7, width: 3 * k, front: true, els: bar ? [box.querySelector('.seen')] : [] });
-    });
+  function ads(tl, d, W, H, small) {
+    const phone = H < 400, pad = small ? 20 : 47, top = phone ? 112 : 170, floor = phone ? H - 58 : H - 82, X = a => a * W, Y = b => floor - b * (floor - top);
+    // the race: one sweep draws the week and both lines, the crossing lights up as the sweep reaches it, the result comes last
+    const sweep = 1.9, from = .35, when = x => from + sweep * sweepTime(unit(x / W));
+    d.columns(tl, q => from + sweep * sweepTime(q), ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']).forEach((n, i) => tl.fade(n, from + sweep * sweepTime((i + .2) / 7), .5));
+    const theirs = d.svg(`<path d="${smooth([[0, .5], [.2, .52], [.4, .5], [.6, .46], [.8, .42], [1, .4]], X, Y)}" stroke="#8d8d91" stroke-width="1.6"/>`), path = theirs.querySelector('path');
+    const yours = d.svg(`<defs><linearGradient id="nb" x1="0" y1="${top}" x2="0" y2="${floor}" gradientUnits="userSpaceOnUse"><stop stop-color="${ORANGE}" stop-opacity=".2"/><stop offset="1" stop-color="${ORANGE}" stop-opacity="0"/></linearGradient></defs><path d="${smooth([[0, .04], [.15, .18], [.3, .4], [.45, .6], [.6, .72], [.8, .84], [1, .92]], X, Y)}V${floor}H0Z" fill="url(#nb)"/><path d="${smooth([[0, .04], [.15, .18], [.3, .4], [.45, .6], [.6, .72], [.8, .84], [1, .92]], X, Y)}" stroke="${ORANGE}" stroke-width="2.2"/>`), line = yours.querySelector('[stroke]');
+    // a line's name near its right end: a dot on the line in the line's colour, the name just before it, above or below the line
+    const end = W - pad, key = (name, on, up, c) => { const y = yAt(on, end), dot = d.dot(end, y); dot.style.background = c; return [dot, d.text(name, end - 16, up ? y - (phone ? 38 : 32) : y + (phone ? 12 : 6), { a: 'r' })]; };
+    let x = X(.1); while (x < W && yAt(line, x) > yAt(path, x)) x += 2; const y = yAt(line, x);
+    tl.reveal(theirs, from, sweep); tl.reveal(yours, from, sweep);
+    const [dot, stem, tile, words] = callout(d, W, x, y, y - 120, 'instagram', phone ? 'You pass them' : 'You pass them on Wednesday', phone ? 'On Wednesday' : 'Same spend, more bookings'), hit = when(x);
+    stem.style.transformOrigin = '0 100%'; // grows up from the dot
+    tl.pop(dot, hit - .05, 0, .4); tl.grow(stem, hit + .1); tl.pop(tile, hit + .25); tl.rise(words, hit + .38, 0, -8);
+    [key('Your ad', line, !phone, DOT), key('Your competitor', path, phone, '#8d8d91')].forEach(([k, name], i) => { const at = when(end) + i * .12; tl.pop(k, at - .05, 0, .4); tl.rise(name, at + .1, 0, 8); });
+    const big = d.big('2×', pad, phone ? 6 : 36, phone ? 44 : 64), say = d.sub(phone ? 'their bookings by Sunday' : 'your competitor’s bookings by Sunday', pad, phone ? 56 : 110);
+    tl.rise(big, from + sweep + .15, 10); tl.rise(say, from + sweep + .27, 10);
+    ink(tl, spread(along(line)), q => from + pace(sweep, q), { over: from + sweep + .2, els: [line] });
   }
 
   /* ---------- 4 Budget moves: $45 leaves Instagram and flows up to Google Search ---------- */
@@ -415,7 +365,7 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
 
   /* ---------- tabs and clock ---------- */
   const SAY = ['What changed in my ads this week?', 'Why is my rival’s ad working?', 'Make me an ad that beats it.', 'Where should my budget go?', 'What have we learned so far?', 'Can you spend more on search?'];
-  const ALT = ['A rival’s free first visit ad has run for 47 days while seven others stopped. Nobody nearby offers evenings.', 'The same “Open till 8” ad shown in Instagram, YouTube and TikTok.', 'From tomorrow $45 a day moves from Instagram to Google Search, which goes from $60 to $105.', 'Results from your ads become three lessons, then 40 lessons remembered.', 'Google Search spend climbs from $105 to your $120 daily cap, then stops and asks you first.'];
+  const ALT = ['A rival’s free first visit ad has run for 47 days while seven others stopped. Nobody nearby offers evenings.', 'Over a week your new Open till 8 ad passes your competitor’s Free first visit ad on Wednesday and ends with twice its bookings.', 'From tomorrow $45 a day moves from Instagram to Google Search, which goes from $60 to $105.', 'Results from your ads become three lessons, then 40 lessons remembered.', 'Google Search spend climbs from $105 to your $120 daily cap, then stops and asks you first.'];
   const pictures = [week, ...[rivals, ads, budget, learning, limits].map((make, i) => { const e = el('show', ''); e.setAttribute('role', 'img'); e.setAttribute('aria-label', ALT[i]); e.make = make; shows.append(e); return e; })];
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   let lines = [], cur = 0, t = 0, at = 0, said = null, playing = false, last = 0, raf = 0, size = '', hold = false;
@@ -426,8 +376,7 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
   function build() {
     const W = week.clientWidth, H = week.offsetHeight, small = W < 860;
     lines = pictures.map((p, i) => { const tl = new Timeline(); if (!i) signals(tl); else { p.replaceChildren(); p.make(tl, pen(p, W, H), W, H, small); } return tl; });
-    pictures[2].setAttribute('aria-label', H < 400 ? ALT[1].replace('Instagram, YouTube', 'Instagram') : ALT[1]);
-    size = W + 'x' + H; k = Math.min(2, devicePixelRatio); canvas.width = W * k; canvas.height = H * k; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+        size = W + 'x' + H; k = Math.min(2, devicePixelRatio); canvas.width = W * k; canvas.height = H * k; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
     if (from) drop();
     measure(SAY[cur]); paint();
   }

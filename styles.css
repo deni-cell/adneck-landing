@@ -404,7 +404,9 @@ h1 { font: 400 68px/70px var(--serif); letter-spacing: -.025em; margin-block: -9
   .work { font-size: 14px; } .work li, .work p { padding-inline: 12px; } .spin { left: 12px; } .reply .av { width: 26px; height: 26px; border-radius: 7px; } .reply .av img { zoom: .84; } .box { position: static; margin: 24px 16px 0; }
   .card { height: auto; padding: 22px 20px 6px; } .dial { zoom: .88; }
   .one { padding: 64px 20px; } .one h2 { font-size: 36px; line-height: 40px; } .one br, .lead2 br { display: none; } .one h2 br { display: inline; }
-  .apps ul { grid-auto-rows: 74px; } .apps li img { scale: .72; }
+  .apps li img { scale: .72; } /* phone: two rows of icons, then the words, then two more rows */
+  .apps { display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: 74px 74px auto 74px 74px; } .apps ul { display: contents; } .apps .soft, .apps .sharp { display: none; }
+  .apps .one { grid-column: 1 / -1; grid-row: 3; } .apps li:nth-child(n+16) { border-bottom: 0; } .apps li:nth-child(n+21) { display: none; }
   .plans { grid-template-columns: 1fr; } .what { height: auto; }
   .faq h2 { font-size: 44px; line-height: 54px; } .faq h2 img { width: 54px; height: 52px; } .list summary { font-size: 17.5px; line-height: 25px; padding-right: 48px; }
   .end { --cell: calc(100cqw / 12); --cut: 8; } .say h2 { font-size: 42px; line-height: 48px; } .say > p:not(.note) { font-size: 18px; line-height: 27px; } .say { padding-top: 72px; }
