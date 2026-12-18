@@ -449,9 +449,9 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
   }
   /* ---------- closing grid under the mouse: only the cell the mouse is over lights up, an outlined cell with a faint Kiln wash
      and a thin Kiln line, an orange block a little warmer. It lets go quickly, so a short trail follows the mouse.
-     Leaving the section clears it almost at once. The logos stay still. Only with a mouse. ---------- */
+     Leaving the section clears it almost at once. Over the middle box with the headline nothing lights up. The logos stay still. Only with a mouse. ---------- */
   {
-    const end = $('.end'), wall = $('.blocks'), parts = [...wall.children];
+    const end = $('.end'), wall = $('.blocks'), say = $('.say'), parts = [...wall.children];
     const FILL = .14, LINE = .6, HOLD = .3, GONE = .1; // how strong, and how fast a cell lets go inside the grid and after leaving it
     let mouse = null, raf = 0, last = 0, g = null;
     const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d'); canvas.className = 'gridlight'; end.prepend(canvas);
@@ -459,11 +459,13 @@ Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.sh
       const b = end.getBoundingClientRect(), W = Math.round(b.width), H = Math.round(b.height), cell = W / 20, k = Math.min(2, devicePixelRatio), cols = 20, rows = Math.ceil(H / cell);
       const blocks = new Map(); for (const e of parts) { const r = e.getBoundingClientRect(); blocks.set(Math.round((r.left - b.left) / cell) + ',' + Math.round((r.top - b.top) / cell), e); }
       if (!g || g.W !== W || g.H !== H) { canvas.width = W * k; canvas.height = H * k; canvas.style.width = W + 'px'; canvas.style.height = H + 'px'; }
-      g = { W, H, cell, k, cols, rows, blocks, v: g && g.cols === cols && g.rows === rows ? g.v : new Float32Array(cols * rows) };
+      // the middle box: the page colour behind the headline covers the grid there
+      const m = getComputedStyle(say, '::before'), s = say.getBoundingClientRect(), box = m.display === 'none' ? null : { l: s.left - b.left + parseFloat(m.left), t: s.top - b.top + parseFloat(m.top), w: parseFloat(m.width), h: parseFloat(m.height) };
+      g = { W, H, cell, k, cols, rows, blocks, box, v: g && g.cols === cols && g.rows === rows ? g.v : new Float32Array(cols * rows) };
     };
     const move = now => {
       const step = Math.min(.032, Math.max(.001, (now - last) / 1000)); last = now; let busy = !!mouse;
-      if (!g) fit(); const { cols, rows, cell, k, v, blocks } = g, over = mouse && [Math.floor(mouse.x / cell), Math.floor(mouse.y / cell)], hold = mouse ? HOLD : GONE;
+      if (!g) fit(); const { cols, rows, cell, k, v, blocks } = g, inBox = mouse && g.box && mouse.x >= g.box.l - 1 && mouse.x < g.box.l + g.box.w + 1 && mouse.y >= g.box.t - 1 && mouse.y < g.box.t + g.box.h + 1, over = mouse && !inBox && [Math.floor(mouse.x / cell), Math.floor(mouse.y / cell)], hold = mouse ? HOLD : GONE;
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.setTransform(k, 0, 0, k, 0, 0);
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
         const i = r * cols + c, on = over && over[0] === c && over[1] === r;
